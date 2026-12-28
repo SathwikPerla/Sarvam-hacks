@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.vercel
+node_modules
+.DS_Store
+# private notes and screenshots
+eveything_context.md
+/*.png
