@@ -3,179 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voice Postcard</title>
-<meta name="description" content="Speak in your language. Your family hears it in theirs.">
+<title>BolChitthi: a letter that speaks their language</title>
+<meta name="description" content="Speak in your language. They hear it in theirs, in your voice.">
+<meta property="og:title" content="BolChitthi">
+<meta property="og:description" content="Speak in your language. They hear it in theirs, in your voice.">
+<meta property="og:image" content="https://bolchitthi.vercel.app/og-inland.jpg">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/card.css">
 <style>
-  :root { --ink:#1f2a44; --soft:#5c6680; --paper:#fffdf8; --bg:#e9eef6; --line:#d3d9e6; --red:#c8402f; --blue:#2c5aa0; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.55 system-ui, "Noto Sans", sans-serif; }
-  main { max-width:640px; margin:0 auto; padding:32px 16px 64px; }
-  h1 { font-size:2rem; line-height:1.15; margin:0 0 6px; }
-  .lead { margin:0 0 24px; color:var(--soft); }
-  .card { background:var(--paper); border-radius:10px; padding:22px; border:1px solid var(--line); }
-  #result { margin-top:24px; border:10px solid; border-image:repeating-linear-gradient(135deg,var(--red) 0 14px,var(--paper) 14px 28px,var(--blue) 28px 42px,var(--paper) 42px 56px) 10; }
-  label { display:block; font-weight:600; margin:18px 0 6px; }
-  textarea, select { width:100%; font:inherit; color:inherit; background:#fff; border:1px solid #8c96ad; border-radius:8px; padding:10px 12px; }
-  textarea { min-height:110px; resize:vertical; }
+  body { background:#e3f0f6; }
+  main { max-width:1040px; margin:0 auto; padding:26px 18px 60px; }
+  header { margin-bottom:26px; }
+  .logo { font:400 1.35rem/1 var(--script); color:var(--red); margin:0 0 20px; }
+  h1 { font:400 clamp(2rem, 6vw, 3.1rem)/1.15 var(--script); margin:0 0 8px; text-wrap:balance; }
+  .lead { margin:0; font-size:1.15rem; max-width:36em; }
+  .desk { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:36px; align-items:start; }
+  .side { position:sticky; top:20px; }
+  label, legend { display:block; font-weight:600; margin:0 0 6px; padding:0; }
+  .field { margin:0 0 18px; }
+  fieldset { border:0; margin:0 0 18px; padding:0; min-width:0; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-  button, .btn { font:inherit; font-weight:600; border-radius:8px; border:1px solid var(--ink); background:#fff; color:var(--ink); padding:11px 18px; cursor:pointer; text-decoration:none; display:inline-block; }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  .primary { background:var(--ink); color:#fff; width:100%; margin-top:22px; }
-  #record { width:100%; background:var(--red); border-color:var(--red); color:#fff; padding:16px; }
+  input[type=text], textarea, select { width:100%; font:inherit; color:inherit; background:#fff; border:1px solid #6d8fad; border-radius:8px; padding:11px 12px; }
+  textarea { min-height:104px; resize:vertical; }
+  #record { width:100%; min-height:64px; font-size:1.1rem; background:var(--red); border-color:var(--red); color:#fff; }
   #record.on { background:#fff; color:var(--red); }
-  :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
-  #status { min-height:1.6em; margin:14px 0 0; }
-  #status.error { color:#a52a1b; }
-  #translated { font-size:1.3rem; margin:0 0 16px; white-space:pre-wrap; overflow-wrap:anywhere; }
-  audio { width:100%; }
-  .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
-  .note { border-top:1px solid var(--line); margin-top:20px; padding-top:14px; }
-  .note h2 { font-size:1rem; margin:0 0 4px; }
-  .note p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-  footer { margin-top:24px; font-size:.9rem; color:var(--soft); }
-  [hidden] { display:none !important; }
-  @media (max-width:460px) { .row { grid-template-columns:1fr; gap:0; } }
+  .hint { font-size:.92rem; margin:6px 0 0; }
+  .options { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .options.voices { grid-template-columns:repeat(3,1fr); }
+  .options label { position:relative; margin:0; font-weight:500; font-size:.92rem; text-align:center; cursor:pointer; }
+  .options input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer; }
+  .options span { display:grid; place-items:center; min-height:48px; padding:6px; border:2px solid #9dbdd3; border-radius:8px; background:#fff; line-height:1.2; }
+  .options .sw { min-height:74px; background:var(--paper); color:var(--text); border-color:var(--line); font:400 1.02rem/1.15 var(--script); }
+  .options input:checked + span { outline:3px solid var(--ink); outline-offset:2px; }
+  .options input:focus-visible + span { outline:3px solid #e8930c; outline-offset:2px; }
+  .options input:disabled + span { opacity:.5; }
+  .primary { width:100%; min-height:56px; font-size:1.1rem; background:var(--ink); color:#fff; }
+  #status { min-height:1.6em; margin:12px 0 0; }
+  #status.error { color:#a3210f; font-weight:600; }
+  #send { margin-top:18px; display:grid; gap:10px; }
+  #whatsapp { background:#0b7a3b; border-color:#0b7a3b; color:#fff; min-height:56px; font-size:1.1rem; }
+  .pair { display:flex; flex-wrap:wrap; gap:10px; }
+  .pair > * { flex:1; }
+  .box { margin-top:18px; padding-top:14px; border-top:1px solid #9dbdd3; }
+  .box h2 { font-size:1rem; margin:0 0 6px; }
+  .box p { margin:0; overflow-wrap:anywhere; }
+  .box ul { list-style:none; margin:0; padding:0; }
+  .box li { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:4px 0; }
+  .box li a { color:inherit; min-width:0; overflow-wrap:anywhere; }
+  footer { margin-top:44px; font-size:.92rem; max-width:44em; }
+  @media (max-width:800px) { .desk { grid-template-columns:minmax(0,1fr); gap:26px; } .side { position:static; } }
+  @media (max-width:420px) { .options { grid-template-columns:1fr 1fr; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Voice Postcard</h1>
-  <p class="lead">Speak in your language. Your family hears it in theirs.</p>
+  <header>
+    <p class="logo">BolChitthi · बोल चिट्ठी</p>
+    <h1>A letter that speaks their language</h1>
+    <p class="lead">Talk the way you talk at home. They hear it in their language, in your voice.</p>
+  </header>
 
-  <section class="card">
-    <button id="record" type="button">Record a message (up to 28 seconds)</button>
-    <label for="text">Your message</label>
-    <textarea id="text" maxlength="1000" placeholder="Record above, or type here in any Indian language or English"></textarea>
-    <div class="row">
-      <div><label for="target">They speak</label><select id="target"></select></div>
-      <div><label for="voice">Voice</label><select id="voice"><option value="priya">Priya</option><option value="shubh">Shubh</option></select></div>
-    </div>
-    <button id="make" class="primary" type="button">Make the postcard</button>
-    <p id="status" role="status" aria-live="polite"></p>
-  </section>
+  <div class="desk">
+    <section aria-label="Write your letter">
+      <div class="row">
+        <div class="field"><label for="to">To</label><input id="to" type="text" maxlength="40" placeholder="Ammamma" autocomplete="off"></div>
+        <div class="field"><label for="from">From</label><input id="from" type="text" maxlength="40" placeholder="Your name" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <button id="record" type="button">Record your message</button>
+        <p class="hint">Up to 28 seconds. Speak for at least 5 so we can copy your voice.</p>
+      </div>
+      <div class="field"><label for="text">What you said</label><textarea id="text" maxlength="1000" placeholder="Your words appear here. You can also type."></textarea></div>
+      <div class="row">
+        <div class="field"><label for="target">They understand</label><select id="target"></select></div>
+        <div class="field"><label for="gender">I speak as</label><select id="gender"><option value="">Not set</option><option value="Male">A man (करता हूँ)</option><option value="Female">A woman (करती हूँ)</option></select></div>
+      </div>
+      <fieldset><legend>Voice</legend><div class="options voices">
+        <label><input type="radio" name="voice" value="own" disabled><span>My own voice</span></label>
+        <label><input type="radio" name="voice" value="priya" checked><span>Priya</span></label>
+        <label><input type="radio" name="voice" value="shubh"><span>Shubh</span></label>
+      </div><p class="hint" id="voiceHint">Record a message to use your own voice.</p></fieldset>
+      <fieldset><legend>Letter design</legend><div class="options" id="designs"></div></fieldset>
+      <div class="field"><input id="photo" type="file" accept="image/*" hidden><button id="pickPhoto" type="button">Add a photo</button></div>
+      <button id="make" class="primary" type="button">Make my letter</button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
 
-  <section id="result" class="card" hidden>
-    <p id="translated"></p>
-    <audio id="audio" controls></audio>
-    <div class="actions">
-      <button id="share" type="button" hidden>Share voice note</button>
-      <a id="download" class="btn" download="voice-postcard.mp3">Download</a>
-    </div>
-    <div class="note"><h2>What you said, tidied up</h2><p id="polished"></p></div>
-    <div class="note" id="starterBox"><h2>Ask them on your next call</h2><p id="starter"></p></div>
-  </section>
+    <section class="side" aria-label="Your letter">
+      <div id="preview"></div>
+      <div id="send" hidden>
+        <button id="whatsapp" type="button">Send on WhatsApp</button>
+        <div class="pair"><button id="copy" type="button">Copy link</button><a id="download" class="btn" download="bolchitthi.mp3">Download voice</a></div>
+        <p class="hint">Sending saves the letter online. Anyone with the link can open it.</p>
+      </div>
+      <div class="box" id="starterBox" hidden><h2>Ask on your next call</h2><p id="starter"></p></div>
+      <div class="box" id="sentBox" hidden><h2>Letters you sent</h2><ul id="sent"></ul></div>
+    </section>
+  </div>
 
-  <footer>Recordings and text are sent to Sarvam AI for processing. This app does not store them. The voice is AI-generated.</footer>
+  <footer>Record only your own voice. Recordings and text go to Sarvam AI for processing. BolChitthi keeps a letter only when you send it or copy its link.</footer>
 </main>
-<script>
-const $ = (id) => document.getElementById(id);
-const LANGS = { 'hi-IN':'Hindi · हिन्दी', 'bn-IN':'Bengali · বাংলা', 'gu-IN':'Gujarati · ગુજરાતી', 'kn-IN':'Kannada · ಕನ್ನಡ', 'ml-IN':'Malayalam · മലയാളം', 'mr-IN':'Marathi · मराठी', 'od-IN':'Odia · ଓଡ଼ିଆ', 'pa-IN':'Punjabi · ਪੰਜਾਬੀ', 'ta-IN':'Tamil · தமிழ்', 'te-IN':'Telugu · తెలుగు', 'en-IN':'English' };
-for (const [code, name] of Object.entries(LANGS)) $('target').add(new Option(name, code));
-
-let recorder, timer, spokenLanguage = null, audioUrl, audioFile;
-
-function status(message, isError = false) {
-  $('status').textContent = message;
-  $('status').className = isError ? 'error' : '';
-}
-function busy(on) { $('make').disabled = $('record').disabled = on; }
-
-async function post(name, body) {
-  const isBlob = body instanceof Blob;
-  let res;
-  try {
-    res = await fetch('/api/' + name, { method:'POST', headers:{ 'Content-Type': isBlob ? body.type : 'application/json' }, body: isBlob ? body : JSON.stringify(body) });
-  } catch { throw new Error('No connection. Check your internet and try again.'); }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
-  return data;
-}
-
-$('record').onclick = async () => {
-  if (recorder?.state === 'recording') return recorder.stop();
-  busy(true);
-  $('audio').pause();
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio:true });
-  } catch {
-    busy(false);
-    return status('I need microphone access to record. You can also type your message.', true);
-  }
-  const chunks = [];
-  try {
-    recorder = new MediaRecorder(stream);
-    recorder.start();
-  } catch {
-    stream.getTracks().forEach((t) => t.stop());
-    busy(false);
-    return status('Recording is not supported here. Please type your message.', true);
-  }
-  recorder.ondataavailable = (e) => chunks.push(e.data);
-  recorder.onstop = async () => {
-    clearInterval(timer);
-    stream.getTracks().forEach((t) => t.stop());
-    $('record').classList.remove('on');
-    $('record').textContent = 'Record again';
-    busy(true);
-    status('Listening to your message…');
-    try {
-      const out = await post('transcribe', new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-      $('text').value = out.text;
-      spokenLanguage = out.language;
-      status(`Heard ${LANGS[out.language]?.split(' · ')[0] || 'your message'}. Fix anything that looks wrong, then make the postcard.`);
-    } catch (e) { status(e.message, true); }
-    busy(false);
-  };
-  let left = 28;
-  const tick = () => { $('record').textContent = `Stop recording (${left}s left)`; if (left-- <= 0) recorder.stop(); };
-  tick();
-  timer = setInterval(tick, 1000);
-  $('record').classList.add('on');
-  $('record').disabled = false;
-  $('make').disabled = true;
-  status('Recording. Talk as if they were on the phone.');
-};
-
-// Typing may change the language, so detect it again.
-$('text').oninput = () => { spokenLanguage = null; };
-
-$('make').onclick = async () => {
-  const text = $('text').value.trim();
-  if (!text) return status('Record or type a message first.', true);
-  const target = $('target').value, voice = $('voice').value, source = spokenLanguage;
-  busy(true);
-  $('audio').pause();
-  $('result').hidden = true;
-  try {
-    status('Tidying up your words…');
-    const polished = await post('polish', { text });
-    status(`Translating to ${LANGS[target].split(' · ')[0]}…`);
-    const translated = await post('translate', { text: polished.message, source, target });
-    status('Recording the postcard…');
-    const { audio } = await post('speak', { text: translated.text, language: target, voice });
-
-    const bytes = Uint8Array.from(atob(audio), (c) => c.charCodeAt(0));
-    audioFile = new File([bytes], 'voice-postcard.mp3', { type:'audio/mpeg' });
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    audioUrl = URL.createObjectURL(audioFile);
-    $('audio').src = $('download').href = audioUrl;
-    $('translated').textContent = translated.text;
-    $('translated').lang = target;
-    $('polished').textContent = polished.message;
-    $('starter').textContent = polished.callStarter;
-    $('starterBox').hidden = !polished.callStarter;
-    $('share').hidden = !navigator.canShare?.({ files:[audioFile] });
-    $('result').hidden = false;
-    status('Your postcard is ready.');
-    $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  } catch (e) { status(e.message, true); }
-  busy(false);
-};
-
-$('share').onclick = () => navigator.share({ files:[audioFile] }).catch((e) => {
-  if (e.name !== 'AbortError') status('Sharing did not work. Use Download instead.', true);
-});
-</script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

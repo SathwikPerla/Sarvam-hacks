@@ -1,10 +1,15 @@
 {
-  "name": "voice-postcard",
-  "version": "0.1.0",
+  "name": "bolchitthi",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file=.env dev-server.js"
+    "dev": "node --env-file=.env --env-file-if-exists=.env.local dev-server.js"
   },
-  "engines": { "node": ">=20.6" }
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  }
 }

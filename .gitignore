@@ -7,3 +7,4 @@ node_modules
 # private notes and screenshots
 eveything_context.md
 /*.png
+.env*.local

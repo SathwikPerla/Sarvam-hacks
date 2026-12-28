@@ -1,37 +1,58 @@
-# Voice Postcard
+# BolChitthi · बोल चिट्ठी
 
-Speak in your language. Your family hears it in theirs.
+**A letter that speaks their language.** Speak in your language, and your family and friends hear it in theirs, in your own voice.
 
-Built for the Sarvam Year-End Hackathon, track: **Call Family More**. Many families are split across languages: grandchildren who think in English, grandparents who are most at home in Telugu or Bengali. Voice Postcard turns a short voice note into a spoken message in the listener's language, and suggests something to ask on your next call.
+Live: https://bolchitthi.vercel.app
 
-## How it works
+Built for the Sarvam Year-End Hackathon, track: **Call Family More**. (First shipped as "Voice Postcard".)
+
+Many of us talk to grandparents, or to friends from other states, in a language that isn't home for one of us. BolChitthi turns a short voice note into a letter they can open, read in their own script, and hear in your voice.
+
+## What it does
+
+1. **Record** up to 28 seconds, in any language Sarvam understands. Typing works too.
+2. **Choose** their language, one of four letter designs, and a photo if you like.
+3. **Send** a private link on WhatsApp.
+4. **They open** an envelope that greets them in their language. The words light up as your voice speaks.
+5. **They reply** in their voice, and you hear it in your language.
+
+It also suggests a question to ask on your next call, so the letter leads to a conversation.
+
+Letters can be sent in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and English.
+
+## How it uses Sarvam
 
 | Step | Sarvam product | File |
 |---|---|---|
 | Voice note to text, language detected | Saaras (`saaras:v4`) | `api/transcribe.js` |
 | Tidy the message, suggest a question for the next call | Sarvam 105B (`sarvam-105b`) | `api/polish.js` |
-| Translate to the listener's language | Mayura (`mayura:v1`) / Sarvam Translate (`sarvam-translate:v1`) | `api/translate.js` |
-| Speak the message | Bulbul (`bulbul:v3`) | `api/speak.js` |
-
-Postcards can be made in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and English.
+| Translate to the reader's language | Mayura (`mayura:v1`) / Sarvam Translate (`sarvam-translate:v1`) | `api/translate.js` |
+| Check the translation: family words, gender, script | Sarvam 105B | `api/translate.js` |
+| Speak in the sender's own voice | Instant voice cloning | `api/speak.js` |
+| Speak in a ready-made voice | Bulbul (`bulbul:v3`) | `api/speak.js` |
 
 ## Run it locally
 
-You need Node.js 20.6 or newer and a Sarvam API key. There are no packages to install.
+You need Node.js 24 and a Sarvam API key.
 
 ```bash
 git clone https://github.com/SathwikPerla/Sarvam-hacks.git
 cd Sarvam-hacks
+npm install
 cp .env.example .env   # then put your key in .env
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. Making letters works with only the Sarvam key. Sharing links also needs a private Vercel Blob store: add its `BLOB_READ_WRITE_TOKEN` to `.env`.
 
 ## Deploy
 
-Import the repo in Vercel, add `SARVAM_API_KEY` as an environment variable, and deploy.
+Import the repo in Vercel, add `SARVAM_API_KEY`, connect a private Blob store, and deploy.
 
 ## Privacy
 
-Recordings and text go to Sarvam AI for processing. The app itself stores nothing, and the API key stays on the server.
+- Recordings and text go to Sarvam AI for processing. The API key stays on the server.
+- Your voice clip is sent only with the request that makes your letter. The app does not save a voice profile.
+- A letter is stored only when you send it or copy its link. Anyone with the link can open it.
+- You can delete a letter from the browser that sent it.
+- Letters are labelled as AI-made. Record only your own voice.
