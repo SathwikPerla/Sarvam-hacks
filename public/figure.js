@@ -46,14 +46,21 @@ const FRAGMENT = `
 precision mediump float;
 uniform sampler2D tex; varying vec2 vUv; varying vec3 vM; varying float vLight;
 void main(){
-  if(vM.z>.5){ // inside the mouth: vM.x across, vM.y = distance below the upper lip, in units of mouth width
-    // Soft and warm, with no drawn teeth: made-up teeth look frightening on a real face.
-    float side=1.-pow(abs(vM.x*2.-1.),2.5);
-    vec3 c=mix(vec3(.25,.09,.085),vec3(.50,.23,.21),smoothstep(.04,.30,vM.y));
-    gl_FragColor=vec4(c*mix(.75,1.,smoothstep(0.,.6,side)),1.); return;
+  if(vM.z>.5){ // inside the mouth: vM.x across, vM.y = distance below the upper lip, vM.z = 1 + gap between
+    // the lips, both in units of mouth width
+    // An empty hole looks frightening, and so do sharp drawn teeth. So: a soft band of upper teeth in the lip's
+    // shadow, with no lines between them, and a tongue below.
+    float x=vM.x*2.-1., y=vM.y, side=1.-pow(abs(x),2.5);
+    vec3 c=mix(vec3(.20,.07,.07),vec3(.34,.13,.12),smoothstep(.05,.3,y));
+    float tongue=smoothstep(-.05,.07,y-(.135+.10*x*x))*(1.-smoothstep(.45,.85,abs(x)));
+    c=mix(c,vec3(.66,.33,.31),tongue*.85);
+    float teeth=(1.-smoothstep(-.025,.025,y-(.092-.055*x*x)))*(1.-smoothstep(.45,.84,abs(x)));
+    vec3 enamel=vec3(.84,.76,.68)*mix(.5,1.,smoothstep(-.01,.07,y))*mix(1.,.65,x*x);
+    c=mix(c,enamel,teeth*mix(.3,.9,smoothstep(.02,.16,vM.z-1.))); // barely open: mostly shadow
+    gl_FragColor=vec4(c*mix(.6,1.,smoothstep(0.,.5,side)),1.); return;
   }
   float a=smoothstep(.3,.7,texture2D(tex,vec2(vUv.x,.5+vUv.y*.5)).r);
-  a*=smoothstep(.995,.985,vUv.y)*smoothstep(.0,.008,vUv.x)*smoothstep(1.,.992,vUv.x);
+  a*=(1.-smoothstep(.985,.995,vUv.y))*smoothstep(.0,.008,vUv.x)*(1.-smoothstep(.992,1.,vUv.x));
   if(a<.02) discard;
   vec3 c=texture2D(tex,vec2(vUv.x,min(vUv.y*.5,.498))).rgb*vLight;
   gl_FragColor=vec4(c*a,a);
@@ -174,7 +181,7 @@ export async function createFigure(avatar, label, withLayers) {
   function pose({ open = 0, wide = 0, blink = 0, brows = 0, yaw = 0, pitch = 0, roll = 0 }) {
     const { base, jaw, lift, wide: side, skin, faceH, mouthWidth } = shape;
     // Small sounds get a bigger share, or they would be only a pixel or two on a phone.
-    const drop = open ** 0.7 * faceH * 0.088 * (1 - Math.max(0, wide) * 0.35), raise = open ** 0.7 * faceH * 0.018, spread = wide * (wide < 0 ? 0.34 : 0.2);
+    const drop = open ** 0.75 * faceH * 0.066 * (1 - Math.max(0, wide) * 0.35), raise = open ** 0.75 * faceH * 0.014, spread = wide * (wide < 0 ? 0.34 : 0.2);
     for (let i = 0; i < skin; i++) {
       const k = i * 3;
       position[k] = base[k] + side[i] * spread;
@@ -188,7 +195,7 @@ export async function createFigure(avatar, label, withLayers) {
       [a, b].forEach((from, row) => {
         const to = (skin + row * 11 + i) * 3;
         position[to] = position[from]; position[to + 1] = position[from + 1] + (i % 10 ? (row ? -TUCK : TUCK) : 0); position[to + 2] = position[from + 2] - TUCK;
-        inside[to] = i / 10; inside[to + 1] = row * gap; inside[to + 2] = 1;
+        inside[to] = i / 10; inside[to + 1] = row * gap; inside[to + 2] = 1 + Math.max(0, gap);
       });
     }
     setPosition(position); setInside(inside);
