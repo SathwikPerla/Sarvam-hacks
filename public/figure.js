@@ -18,6 +18,7 @@ const LIDS = [
   [246, 7, 247], [161, 163, 30], [160, 144, 29], [159, 145, 27], [158, 153, 28], [157, 154, 56], [173, 155, 190],
   [466, 249, 467], [388, 390, 260], [387, 373, 259], [386, 374, 257], [385, 380, 258], [384, 381, 286], [398, 382, 414],
 ];
+const BROWS = [70, 63, 105, 66, 107, 46, 53, 52, 65, 55, 300, 293, 334, 296, 336, 276, 283, 282, 295, 285];
 const RINGS = 14;
 const TUCK = 0.008; // the inside of the mouth reaches slightly behind the lips, so no gap shows
 
@@ -121,7 +122,8 @@ const at = (list, time) => { const x = clamp(time * FPS, 0, list.length - 1), i 
 const loadImage = (src) => new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => fail(new Error('image')); i.src = src; });
 
 // avatar: { points, image }. Returns { el, attach(audio, file), pose(...), destroy() }.
-export async function createFigure(avatar, label) {
+// withLayers also returns matching pictures of the photo, for the cutting scene.
+export async function createFigure(avatar, label, withLayers) {
   const image = await loadImage(avatar.image);
   const shape = buildShape(avatar.points);
   const drawing = drawPortrait(image, (i) => [avatar.points[i * 3] / SIZE.w, avatar.points[i * 3 + 1] / SIZE.h]);
@@ -168,7 +170,7 @@ export async function createFigure(avatar, label) {
   gl.viewport(0, 0, canvas.width, canvas.height);
 
   // open 0..1, wide -1..1, blink 0..1, turn in radians.
-  function pose({ open = 0, wide = 0, blink = 0, yaw = 0, pitch = 0, roll = 0 }) {
+  function pose({ open = 0, wide = 0, blink = 0, brows = 0, yaw = 0, pitch = 0, roll = 0 }) {
     const { base, jaw, lift, wide: side, skin, faceH, mouthWidth } = shape;
     const drop = open * faceH * 0.062 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.016, spread = wide * (wide < 0 ? 0.24 : 0.15);
     for (let i = 0; i < skin; i++) {
@@ -177,6 +179,7 @@ export async function createFigure(avatar, label) {
       position[k + 1] = base[k + 1] - jaw[i] * drop + lift[i] * raise;
       position[k + 2] = base[k + 2] - jaw[i] * drop * 0.25 - Math.min(0, wide) * lift[i] * 0.03;
     }
+    for (const v of BROWS) position[v * 3 + 1] += brows * faceH * 0.022;
     if (blink > 0) for (const [up, low, fold] of LIDS) for (const [v, amount] of [[up, 0.96], [fold, 0.3]]) for (let k = 0; k < 3; k++) position[v * 3 + k] += (position[low * 3 + k] - position[up * 3 + k]) * amount * blink;
     for (let i = 0; i < 11; i++) {
       const a = UPPER[i] * 3, b = LOWER[i] * 3, gap = (position[a + 1] - position[b + 1]) / mouthWidth;
@@ -221,11 +224,32 @@ export async function createFigure(avatar, label) {
       open: talking ? at(track.open, now) : 0,
       wide: talking ? at(track.wide, now) : 0,
       blink: calm ? 0 : Math.sin(clamp((s - blinkAt) / 0.18) * Math.PI),
+      // Stressed words lift the eyebrows and nod the head.
+      brows: talking ? clamp((at(track.stress, now) - 0.22) * 2.6) : 0,
+      pitch: calm || !talking ? 0 : at(track.stress, now) * 0.07,
       roll: calm ? 0 : (talking ? 0.022 : 0.01) * Math.sin(step * 1.7),
     });
     requestAnimationFrame(frame);
   }
   const start = () => { if (!running && !dead) { running = true; requestAnimationFrame(frame); } };
+  const flat = () => {
+    pose({});
+    const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+    copy.getContext('2d').drawImage(canvas, 0, 0);
+    return copy;
+  };
+  let layers = null;
+  if (withLayers) {
+    // The same photo twice: once whole, once cut along the drawing's edge.
+    const sheet = Object.assign(document.createElement('canvas'), { width: drawing.width, height: drawing.height }), ctx = sheet.getContext('2d'), half = sheet.height / 2;
+    const show = (source) => { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); return flat(); };
+    ctx.drawImage(image, 0, 0, sheet.width, sheet.height);
+    ctx.drawImage(drawing, 0, half, sheet.width, half, 0, half, sheet.width, half);
+    const cutout = show(sheet);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, half, sheet.width, half);
+    layers = { cutout, photo: show(sheet), drawing: show(drawing) };
+  }
   pose({});
   // A flat copy, for link previews and for phones that drop the 3D view when switching apps.
   const picture = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height, className: 'lt-figure' });
@@ -241,6 +265,7 @@ export async function createFigure(avatar, label) {
   return {
     get el() { return el; },
     picture,
+    layers,
     start,
     pose,
     // The voice is read from its own copy, so playback itself is never touched.

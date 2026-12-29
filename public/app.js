@@ -1,5 +1,6 @@
 import { DESIGNS, drawLetter, loudVoice, toAudioFile, toWav } from './card.js';
 import { createFigure } from './figure.js';
+import { playCutting } from './cutting.js';
 
 const $ = (id) => document.getElementById(id);
 const LANGS = { 'hi-IN': 'Hindi · हिन्दी', 'bn-IN': 'Bengali · বাংলা', 'gu-IN': 'Gujarati · ગુજરાતી', 'kn-IN': 'Kannada · ಕನ್ನಡ', 'ml-IN': 'Malayalam · മലയാളം', 'mr-IN': 'Marathi · मराठी', 'od-IN': 'Odia · ଓଡ଼ିଆ', 'pa-IN': 'Punjabi · ਪੰਜਾਬੀ', 'ta-IN': 'Tamil · தமிழ்', 'te-IN': 'Telugu · తెలుగు', 'en-IN': 'English' };
@@ -93,6 +94,8 @@ function closeCamera() {
   camera?.getTracks().forEach((t) => t.stop());
   camera = null;
   $('camera').hidden = true;
+  $('camera').classList.remove('cutting');
+  $('cutting').hidden = true;
   $('selfie').hidden = false;
 }
 function removeFigure() {
@@ -123,7 +126,7 @@ $('snap').onclick = async () => {
   const shot = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
   shot.getContext('2d').drawImage(video, 0, 0);
   video.pause();
-  $('snap').disabled = true;
+  $('snap').disabled = $('whatsapp').disabled = $('copy').disabled = true;
   const mine = attempt;
   selfieStatus('Drawing you. The first time can take a few seconds…');
   await new Promise((done) => setTimeout(done, 50)); // let the message appear first
@@ -131,8 +134,14 @@ $('snap').onclick = async () => {
     const { buildAvatar } = await import('./selfie.js');
     const made3d = await buildAvatar(shot);
     if (mine !== attempt) return;
-    const next = await createFigure(made3d, 'Drawing of you');
+    const next = await createFigure(made3d, 'Drawing of you', true);
     if (mine !== attempt) return next.destroy();
+    camera?.getTracks().forEach((t) => t.stop());
+    selfieStatus('Cutting you out. Tap to skip.');
+    $('cutting').hidden = false;
+    $('camera').classList.add('cutting');
+    try { await playCutting($('cutting'), next.layers); } catch (e) { console.error(e); }
+    next.layers = null;
     figure = next;
     avatar = made3d;
     if (player) figure.attach(player, voiceFile, made.message, made.timings).catch(console.error);
@@ -140,11 +149,12 @@ $('snap').onclick = async () => {
     $('selfie').textContent = 'Remove my drawing';
     changed();
     selfieStatus('Your drawing is in the letter.');
+    if (mine === attempt - 1) $('preview').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   } catch (e) {
     if (mine !== attempt) return;
     selfieStatus(e.message, true);
     video.play().catch(() => {});
-  } finally { $('snap').disabled = false; }
+  } finally { $('snap').disabled = $('whatsapp').disabled = $('copy').disabled = false; }
 };
 // The figure on the letter's page colour, for the link preview.
 function stillPicture() {
@@ -158,6 +168,24 @@ function stillPicture() {
 
 /* ---------- Recording ---------- */
 // Any browser recording -> 24 kHz mono WAV, which every Sarvam speech API accepts.
+// The best part of the recording for copying the voice: up to 14 seconds with the most life in it,
+// starting and ending in a pause so no word is cut in half.
+function voiceSample(samples) {
+  const step = 480, loud = []; // 20 ms
+  for (let i = 0; i + step <= samples.length; i += step) { let sum = 0; for (let k = i; k < i + step; k++) sum += samples[k] ** 2; loud.push(Math.sqrt(sum / step)); }
+  const peak = [...loud].sort((a, b) => a - b)[Math.floor(loud.length * 0.95)] || 1, quiet = loud.map((v) => v < peak * 0.12);
+  const pauses = [0, ...[...quiet.keys()].filter((i) => quiet[i] && quiet[i + 1] && quiet[i + 2] && !quiet[i - 1]), loud.length];
+  let best = [0, Math.min(loud.length, 700)], bestScore = -1;
+  for (const from of pauses) for (const to of pauses) {
+    if (to - from < 250 || to - from > 700) continue;
+    const part = loud.slice(from, to).filter((v) => v > peak * 0.12), mean = part.reduce((a, b) => a + b, 0) / (part.length || 1);
+    const life = Math.sqrt(part.reduce((a, b) => a + (b - mean) ** 2, 0) / (part.length || 1)) / (mean || 1);
+    const score = part.length * (1 + life);
+    if (score > bestScore) { bestScore = score; best = [from, to]; }
+  }
+  const cut = samples.slice(best[0] * step, best[1] * step), top = cut.reduce((m, v) => Math.max(m, Math.abs(v)), 0.01);
+  return cut.map((v) => v * Math.min(12, 0.9 / top));
+}
 async function toSamples(blob) {
   const context = new AudioContext();
   try {
@@ -191,12 +219,12 @@ $('record').onclick = async () => {
   busy(true);
   player?.pause();
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch {
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: false, echoCancellation: false, autoGainControl: false } }); } catch {
     busy(false);
     return status('I need microphone access to record. You can also type your message.', true);
   }
   try {
-    recorder = new MediaRecorder(stream);
+    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
     recorder.start();
   } catch {
     stream.getTracks().forEach((t) => t.stop());
@@ -215,9 +243,11 @@ $('record').onclick = async () => {
     try {
       const samples = await toSamples(new Blob(chunks, { type: recorder.mimeType })).catch(() => { throw new Error('That was too short to hear. Please record again.'); });
       // Speech recognition can invent words from silence, so check for sound first.
-      if (!samples.some((s) => Math.abs(s) > 0.01)) throw new Error('I could not hear anything. Check your microphone and try again.');
+      const top = samples.reduce((m, s) => Math.max(m, Math.abs(s)), 0);
+      if (top < 0.005) throw new Error('I could not hear anything. Check your microphone and try again.');
+      samples.forEach((s, i) => { samples[i] = s * Math.min(12, 0.9 / top); }); // quiet microphones
       const heard = await post('transcribe', toWav(samples));
-      setOwnVoice(samples.length >= 24000 * 5 ? await toBase64(toWav(samples.subarray(0, 24000 * 14))) : null);
+      setOwnVoice(samples.length >= 24000 * 5 ? await toBase64(toWav(voiceSample(samples))) : null);
       $('text').value = heard.text;
       spokenLanguage = heard.language;
       status(`Heard ${langName(heard.language) || 'you'}. Fix anything that looks wrong, then make your letter.`);
@@ -247,7 +277,7 @@ $('make').onclick = async () => {
     status('Tidying up your words…');
     const polished = await post('polish', { text });
     status(`Writing it in ${langName(target)}…`);
-    const translated = await post('translate', { text: polished.message, source: spokenLanguage, target, gender: $('gender').value });
+    const translated = await post('translate', { text: polished.message, source: spokenLanguage, target, gender: $('gender').value, to: $('to').value });
     status(voice === 'own' ? `Teaching your voice ${langName(target)}…` : 'Recording the letter…');
     const spoken = await post('speak', { text: translated.text, language: target, voice, clip: voice === 'own' ? clip : undefined });
 

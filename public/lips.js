@@ -81,49 +81,96 @@ export function wordTimes(words, timings, duration) {
   });
 }
 
-// Mouth shape for every frame. samples: the voice, used only to keep the mouth shut in silence.
-export function mouthTrack(message, timings, samples, rate) {
-  const duration = samples.length / rate, count = Math.ceil(duration * FPS) + 1, hop = rate / FPS;
-  const loud = new Float32Array(count);
-  for (let f = 0; f < count; f++) {
-    let sum = 0;
-    const from = Math.max(0, Math.round((f - 1) * hop)), to = Math.min(samples.length, Math.round((f + 1) * hop));
-    for (let i = from; i < to; i++) sum += samples[i] ** 2;
-    loud[f] = Math.sqrt(sum / Math.max(1, to - from));
-  }
-  const peak = [...loud].sort((a, b) => a - b)[Math.floor(count * 0.92)] || 1;
+// How each kind of sound shows up in a recording: [loudness, brightness, hiss], all 0..1.
+const SOUND = new Map([[A, [0.8, 0.45, 0.1]], [AA, [0.95, 0.45, 0.1]], [I, [0.65, 0.9, 0.15]], [II, [0.65, 1, 0.15]], [U, [0.6, 0.1, 0.05]], [UU, [0.6, 0.05, 0.05]], [E, [0.8, 0.75, 0.1]], [O, [0.85, 0.2, 0.05]],
+  [LIPS, [0.15, 0.2, 0.05]], [BITE, [0.4, 0.4, 0.2]], [TEETH, [0.3, 0.7, 0.95]], [SH, [0.35, 0.8, 0.8]], [TONGUE, [0.4, 0.5, 0.2]], [BACK, [0.3, 0.4, 0.2]], [YA, [0.6, 0.85, 0.1]]]);
 
-  const words = message.split(/\s+/).filter(Boolean), times = wordTimes(words, timings, duration);
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) for (let k = 0; k < len / 2; k++) {
+    const c = Math.cos(-2 * Math.PI * k / len), s = Math.sin(-2 * Math.PI * k / len);
+    for (let p = k; p < n; p += len) { const q = p + len / 2, x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; }
+  }
+}
+const percentile = (list, p) => { const v = [...list].sort((x, y) => x - y); return v[Math.floor((v.length - 1) * p)] ?? 0; };
+
+// Loudness, brightness and hiss of the voice, frame by frame.
+function listen(samples, rate) {
+  const count = Math.ceil(samples.length / rate * FPS) + 1, hop = rate / FPS, N = 512;
+  const loud = new Float32Array(count), bright = new Float32Array(count), hiss = new Float32Array(count);
+  for (let f = 0; f < count; f++) {
+    const re = new Float32Array(N), im = new Float32Array(N), from = Math.round(f * hop - N / 2);
+    let sum = 0;
+    for (let i = 0; i < N; i++) { const v = samples[from + i] || 0; sum += v * v; re[i] = v * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); }
+    fft(re, im);
+    const band = (lo, hi) => { let e = 1e-9, c = 0; for (let k = Math.round(lo * N / rate); k < Math.min(N / 2, hi * N / rate); k++) { const m = Math.hypot(re[k], im[k]); e += m; c += m * k * rate / N; } return [e, c / e]; };
+    loud[f] = Math.sqrt(sum / N);
+    bright[f] = band(700, 3000)[1];
+    hiss[f] = band(3500, 7500)[0] / band(100, 7500)[0];
+  }
+  const peak = percentile(loud, 0.92) || 1, spoken = [...loud.keys()].filter((f) => loud[f] > peak * 0.2);
+  const level = (list) => { const v = spoken.map((f) => list[f]), lo = percentile(v, 0.08), hi = percentile(v, 0.92); return list.map((x) => clamp((x - lo) / (hi - lo || 1))); };
+  return { count, peak, loud: loud.map((v) => clamp(v / peak)), bright: level(bright), hiss: level(hiss) };
+}
+
+// Split one word's frames between its sounds, choosing the split that best matches what is heard.
+function fit(shapes, voice, first, last) {
+  const frames = last - first, n = shapes.length;
+  if (frames < n) return shapes.map((_, i) => [first + frames * i / n, first + frames * (i + 1) / n]);
+  const total = shapes.reduce((sum, s) => sum + s[2], 0), cost = [], from = [];
+  shapes.forEach((shape, i) => {
+    const [l, b, h] = SOUND.get(shape), sums = [0];
+    for (let f = 0; f < frames; f++) {
+      const at = Math.min(voice.count - 1, first + f), dl = voice.loud[at] - l, db = voice.bright[at] - b, dh = voice.hiss[at] - h;
+      sums.push(sums[f] + 2.2 * dl * dl + 0.9 * voice.loud[at] * db * db + 0.9 * dh * dh);
+    }
+    const usual = Math.max(1, frames * shape[2] / total);
+    cost.push(new Float64Array(frames + 1).fill(Infinity)); from.push(new Int32Array(frames + 1));
+    for (let end = i + 1; end <= frames - (n - 1 - i); end++) for (let start = i ? i : 0; start < end; start++) {
+      if (i === 0 && start) break;
+      const before = i ? cost[i - 1][start] : 0, odd = Math.log((end - start) / usual), c = before + sums[end] - sums[start] + 0.55 * odd * odd;
+      if (c < cost[i][end]) { cost[i][end] = c; from[i][end] = start; }
+    }
+  });
+  const out = [];
+  for (let i = n - 1, end = frames; i >= 0; i--) { const start = from[i][end]; out.unshift([first + start, first + end]); end = start; }
+  return out;
+}
+
+// Mouth shape for every frame, plus how strongly each moment is stressed.
+export function mouthTrack(message, timings, samples, rate) {
+  const voice = listen(samples, rate), { count } = voice;
+  const words = message.split(/\s+/).filter(Boolean), times = wordTimes(words, timings, samples.length / rate);
   const keys = [[0, 0, 0]]; // time, open, wide
+  const add = (t, open, wide) => { if (t > keys.at(-1)[0] + 1e-4) keys.push([t, open, wide]); };
   words.forEach((word, w) => {
     const shapes = shapesOf(word), [start, end] = times[w];
     if (!shapes.length || end <= start) return;
-    const total = shapes.reduce((n, s) => n + s[2], 0);
-    if (start - keys.at(-1)[0] > 0.18) keys.push([keys.at(-1)[0] + 0.09, 0, 0], [start - 0.05, 0, 0]);
-    let t = start;
-    shapes.forEach(([open, wide, length], i) => {
-      const span = (end - start) * length / total;
+    if (start - keys.at(-1)[0] > 0.16) { add(keys.at(-1)[0] + 0.08, 0, 0); add(start - 0.05, 0, 0); }
+    fit(shapes, voice, Math.round(start * FPS), Math.max(Math.round(end * FPS), Math.round(start * FPS) + 1)).forEach(([a, b], i) => {
+      const [open, wide] = shapes[i], near = shapes[i + 1] ?? shapes[i - 1];
       // Tongue and throat sounds take on the shape of the vowel beside them. Lip sounds never do.
-      const near = shapes[i + 1] ?? shapes[i - 1];
-      const loose = near && (shapes[i] === TONGUE || shapes[i] === BACK);
-      const o = loose ? (open + near[0] * 0.5) / 1.5 : open, d = loose ? (wide + near[1]) / 2 : wide;
-      if (span > 0.09 || shapes[i] === LIPS) keys.push([t + span * 0.3, o, d], [t + span * 0.7, o, d]);
-      else keys.push([t + span / 2, o, d]);
-      t += span;
+      const loose = near && near !== LIPS && (shapes[i] === TONGUE || shapes[i] === BACK);
+      const o = loose ? open * 0.55 + near[0] * 0.35 : open, d = loose ? wide * 0.4 + near[1] * 0.6 : wide, t0 = a / FPS, span = (b - a) / FPS;
+      if (span > 0.07 || shapes[i] === LIPS) { add(t0 + span * 0.3, o, d); add(t0 + span * 0.75, o, d); } else add(t0 + span / 2, o, d);
     });
   });
-  keys.push([keys.at(-1)[0] + 0.1, 0, 0]);
+  add(keys.at(-1)[0] + 0.1, 0, 0);
 
-  const open = new Float32Array(count), wide = new Float32Array(count);
-  for (let f = 0, k = 0; f < count; f++) {
+  const open = new Float32Array(count), wide = new Float32Array(count), stress = new Float32Array(count);
+  for (let f = 0, k = 0, s = 0; f < count; f++) {
     const t = f / FPS + 0.03; // lips move just before the sound
     while (k < keys.length - 2 && keys[k + 1][0] <= t) k++;
-    const [t0, o0, w0] = keys[k], [t1, o1, w1] = keys[k + 1];
+    const [t0, o0, w0] = keys[k], [t1, o1, w1] = keys[k + 1] ?? keys[k];
     let m = clamp((t - t0) / (t1 - t0 || 1));
     m = m * m * (3 - 2 * m);
-    const voiced = clamp((loud[f] / peak - 0.03) / 0.12);
-    open[f] = (o0 + (o1 - o0) * m) * voiced;
+    const heard = Math.max(voice.loud[f], voice.loud[Math.min(count - 1, f + 2)]), voiced = clamp((heard - 0.04) / 0.12);
+    // Louder moments open the mouth wider, so shouting and whispering look different.
+    open[f] = Math.min(1, (o0 + (o1 - o0) * m) * voiced * (0.7 + 0.45 * heard));
     wide[f] = (w0 + (w1 - w0) * m) * (0.4 + 0.6 * voiced);
+    s += (voice.loud[f] ** 2 - s) * 0.09;
+    stress[f] = s;
   }
-  return { open, wide };
+  return { open, wide, stress };
 }

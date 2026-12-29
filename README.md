@@ -31,13 +31,14 @@ Letters can be sent in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Od
 | Check the translation: family words, gender, script | Sarvam 105B | `api/translate.js` |
 | Speak in the sender's own voice | Instant voice cloning | `api/speak.js` |
 | Speak in a ready-made voice | Bulbul (`bulbul:v3`) | `api/speak.js` |
-| Time every spoken word, for the lips and the highlighted text | Saaras word timestamps (`saaras:v4`) | `api/speak.js` |
+| Listen back to the finished voice: check it kept to the text (and record again if not), and time every word for the lips | Saaras word timestamps (`saaras:v4`) | `api/speak.js` |
 
 ## How the talking drawing works
 
 - `public/selfie.js` finds 468 face points in the selfie and cuts out the person, using MediaPipe in the sender's browser.
 - `public/drawing.js` redraws the photo as a paper cut-out: washes of colour, ink lines, pencil shading and a white paper edge.
-- `public/lips.js` moves the lips. Saaras gives the time of every word (`timestamp_granularity: word`), and the letters inside each word choose the mouth shapes. Indian scripts share one layout in Unicode, so one table covers them all: "Amma" closes the lips on the "m" in every script.
+- `public/cutting.js` plays the paper cutting scene: scissors go round the photo, the spare paper falls away, and paint turns the cut-out into the drawing.
+- `public/lips.js` moves the lips. Saaras gives the time of every word (`timestamp_granularity: word`), and the letters inside each word choose the mouth shapes. Indian scripts share one layout in Unicode, so one table covers them all: "Amma" closes the lips on the "m" in every script. Each sound is then lined up with the loudness and tone of the real audio.
 - `public/figure.js` moves the lips, jaw and eyelids of the drawing with WebGL.
 
 ## Run it locally
