@@ -26,9 +26,9 @@ export async function GET(request) {
 <meta name="robots" content="noindex">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="Open it to hear the message in your language.">
-<meta property="og:image" content="${SITE}/og-${card ? card.design : 'inland'}.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image" content="${card?.avatar ? `${SITE}/api/still?id=${esc(id)}` : `${SITE}/og-${card ? card.design : 'inland'}.jpg`}">
+<meta property="og:image:width" content="${card?.avatar ? 800 : 1200}">
+<meta property="og:image:height" content="${card?.avatar ? 420 : 630}">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/card.css">
 </head>

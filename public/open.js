@@ -1,4 +1,5 @@
 import { drawLetter, toAudioFile } from './card.js';
+import { createFigure } from './figure.js';
 
 // What the reader sees, in the reader's own language.
 const WORDS = {
@@ -35,8 +36,14 @@ try {
 function showEnvelope(card) {
   const [arrived, tap, reply] = WORDS[card.language];
   document.documentElement.lang = card.language;
-  const audio = new Audio(URL.createObjectURL(toAudioFile(card.audio)));
+  const file = toAudioFile(card.audio);
+  const audio = new Audio(URL.createObjectURL(file));
   audio.preload = 'auto';
+  // Built while the envelope is on screen, so it is ready when the letter opens.
+  const figureReady = card.avatar ? createFigure(card.avatar, card.from).then((figure) => {
+    figure.attach(audio, file).catch(console.error);
+    return figure;
+  }).catch((err) => { console.error(err); return null; }) : null;
 
   const envelope = make('button', 'envelope');
   envelope.type = 'button';
@@ -50,11 +57,12 @@ function showEnvelope(card) {
     audio.muted = true;
     const unlocked = audio.play().then(() => { audio.pause(); }, () => {});
     envelope.classList.add('opening');
-    await Promise.all([unlocked, wait(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750)]);
+    // Never keep the letter shut because the sound is slow to load.
+    await Promise.all([Promise.race([unlocked, wait(1500)]), wait(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750)]);
     audio.muted = false;
     audio.currentTime = 0;
 
-    const letter = drawLetter(card, audio);
+    const letter = drawLetter(card, audio, await Promise.race([figureReady, wait(1200)]));
     letter.classList.add('rise');
     const after = make('div', 'after');
     const back = make('a', 'btn', reply);

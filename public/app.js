@@ -1,4 +1,5 @@
 import { DESIGNS, drawLetter, toAudioFile } from './card.js';
+import { createFigure } from './figure.js';
 
 const $ = (id) => document.getElementById(id);
 const LANGS = { 'hi-IN': 'Hindi · हिन्दी', 'bn-IN': 'Bengali · বাংলা', 'gu-IN': 'Gujarati · ગુજરાતી', 'kn-IN': 'Kannada · ಕನ್ನಡ', 'ml-IN': 'Malayalam · മലയാളം', 'mr-IN': 'Marathi · मराठी', 'od-IN': 'Odia · ଓଡ଼ିଆ', 'pa-IN': 'Punjabi · ਪੰਜਾਬੀ', 'ta-IN': 'Tamil · தமிழ்', 'te-IN': 'Telugu · తెలుగు', 'en-IN': 'English' };
@@ -15,11 +16,14 @@ const picked = (name) => document.querySelector(`[name=${name}]:checked`).value;
 let recorder, timer, spokenLanguage = null, clip = null, photo = null;
 let made = null;   // { message, language, senderLanguage, audio, cloned }
 let player = null; // Audio element for the made letter
+let voiceFile = null;
+let avatar = null; // { points, image } from the selfie
+let figure = null; // the 3D figure on screen
 let shared = null; // { id, key } while the saved copy matches the preview
 let version = 0;   // goes up with every change, so a slow save cannot bring back an old link
 
 // Messages appear next to the control they are about. On a phone the page is several screens long.
-const NOTES = ['status', 'namesNote', 'madeNote', 'sendNote', 'sentNote'];
+const NOTES = ['status', 'namesNote', 'selfieNote', 'madeNote', 'sendNote', 'sentNote'];
 function status(message, isError = false, place = 'status') {
   for (const id of NOTES) {
     $(id).textContent = id === place ? message : '';
@@ -47,12 +51,13 @@ function currentCard() {
     from: $('from').value.trim() || 'Your name',
     design: picked('design'),
     photo,
+    avatar,
     language: made?.language || 'en-IN',
     message: made?.message || 'Your message will appear here in their language, and light up word by word as they listen.',
     cloned: made?.cloned,
   };
 }
-function draw() { $('preview').replaceChildren(drawLetter(currentCard(), made && player)); }
+function draw() { $('preview').replaceChildren(drawLetter(currentCard(), made && player, figure)); }
 // The saved copy no longer matches, so the next send saves a new one.
 function changed() { version++; setShared(null); $('sendNote').textContent = ''; draw(); }
 for (const id of ['to', 'from']) $(id).oninput = changed;
@@ -78,6 +83,77 @@ $('photo').onchange = async () => {
     changed();
   } catch { status('That photo could not be opened. Try a JPG or PNG.', true); }
 };
+
+/* ---------- 3D figure from a selfie ---------- */
+let camera = null;
+let attempt = 0; // goes up when the camera closes, so a cancelled selfie is dropped
+function closeCamera() {
+  attempt++;
+  camera?.getTracks().forEach((t) => t.stop());
+  camera = null;
+  $('camera').hidden = true;
+  $('selfie').hidden = false;
+}
+function removeFigure() {
+  figure?.destroy();
+  figure = avatar = null;
+  $('selfie').textContent = 'Make my 3D figure';
+}
+const selfieStatus = (message, isError = false) => status(message, isError, 'selfieNote');
+$('selfie').onclick = async () => {
+  if (avatar) { removeFigure(); changed(); return selfieStatus(''); }
+  $('selfie').disabled = true;
+  try {
+    camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } } });
+    $('video').srcObject = camera;
+    $('selfie').hidden = true;
+    $('camera').hidden = false;
+    await $('video').play();
+    selfieStatus('Fit your face in the oval.');
+    import('./selfie.js').then((m) => m.loadTools()).catch(() => {}); // get a head start; errors show after the photo
+  } catch { closeCamera(); selfieStatus('I need camera access to make your figure. You can send the letter without one.', true); }
+  $('selfie').disabled = false;
+};
+addEventListener('pagehide', closeCamera);
+$('cancel').onclick = () => { closeCamera(); selfieStatus(''); };
+$('snap').onclick = async () => {
+  const video = $('video');
+  if (!video.videoWidth) return;
+  const shot = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+  shot.getContext('2d').drawImage(video, 0, 0);
+  video.pause();
+  $('snap').disabled = true;
+  const mine = attempt;
+  selfieStatus('Building your 3D figure. The first time can take a few seconds…');
+  await new Promise((done) => setTimeout(done, 50)); // let the message appear first
+  try {
+    const { buildAvatar } = await import('./selfie.js');
+    const made3d = await buildAvatar(shot);
+    if (mine !== attempt) return;
+    const next = await createFigure(made3d, '3D figure of you');
+    if (mine !== attempt) return next.destroy();
+    figure = next;
+    avatar = made3d;
+    if (player) figure.attach(player, voiceFile).catch(console.error);
+    closeCamera();
+    $('selfie').textContent = 'Remove my 3D figure';
+    changed();
+    selfieStatus('Your figure is in the letter. Drag it to look around.');
+  } catch (e) {
+    if (mine !== attempt) return;
+    selfieStatus(e.message, true);
+    video.play().catch(() => {});
+  } finally { $('snap').disabled = false; }
+};
+// The figure on the letter's page colour, for the link preview.
+function stillPicture() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 800, height: 420 }), ctx = canvas.getContext('2d');
+  ctx.fillStyle = getComputedStyle(document.querySelector('.letter')).getPropertyValue('--paper');
+  ctx.fillRect(0, 0, 800, 420);
+  const { picture } = figure;
+  ctx.drawImage(picture, 0, 30, picture.width, picture.height * 0.93, 220, 0, 360, 420);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
 
 /* ---------- Recording ---------- */
 // Any browser recording -> 24 kHz mono WAV, which every Sarvam speech API accepts.
@@ -120,6 +196,7 @@ function setOwnVoice(newClip) {
 
 $('record').onclick = async () => {
   if (recorder?.state === 'recording') return recorder.stop();
+  if (camera) closeCamera();
   busy(true);
   player?.pause();
   let stream;
@@ -172,6 +249,7 @@ $('make').onclick = async () => {
   const text = $('text').value.trim();
   if (!text) return status('Record or type a message first.', true);
   const target = $('target').value, voice = picked('voice');
+  if (camera) closeCamera();
   busy(true);
   player?.pause();
   try {
@@ -186,6 +264,8 @@ $('make').onclick = async () => {
     const file = toAudioFile(spoken.audio);
     if (player) URL.revokeObjectURL(player.src);
     player = new Audio(URL.createObjectURL(file));
+    voiceFile = file;
+    figure?.attach(player, file).catch(console.error);
     $('download').href = player.src;
     $('starter').textContent = polished.callStarter;
     $('starterBox').hidden = !polished.callStarter;
@@ -248,7 +328,7 @@ async function getLink() {
   if (!sent) {
     sendStatus('Sealing your letter…');
     const started = version, to = $('to').value.trim();
-    sent = await post('card', { ...made, to, from: $('from').value, design: picked('design'), photo });
+    sent = await post('card', { ...made, to, from: $('from').value, design: picked('design'), photo, avatar: avatar && { ...avatar, still: stillPicture() } });
     if (started === version) setShared(sent);
     remember([...sentLetters(), { ...sent, to, at: Date.now() }]);
     if (started !== version) throw new Error('You changed the letter while it was being sealed. Please try again.');

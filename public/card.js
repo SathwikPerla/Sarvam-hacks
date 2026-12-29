@@ -24,7 +24,8 @@ export function toAudioFile(base64) {
 }
 
 // card: { to, from, message, language, design, photo, cloned, createdAt }. audio: an Audio element, or null for a preview.
-export function drawLetter(card, audio) {
+// figure: the sender's talking 3D figure, if they made one.
+export function drawLetter(card, audio, figure) {
   const root = el('article', `letter d-${card.design}`);
   const top = el('div', 'lt-top');
   const post = el('div', 'lt-post');
@@ -38,6 +39,16 @@ export function drawLetter(card, audio) {
   top.append(el('p', 'lt-to', card.to), post);
   root.append(top);
 
+  if (figure) {
+    root.append(figure.el);
+    figure.start();
+  } else if (card.avatar) {
+    // 3D is not available here, so show the still picture.
+    const still = el('img', 'lt-photo');
+    still.src = card.avatar.still;
+    still.alt = card.from;
+    root.append(still);
+  }
   if (card.photo) {
     const photo = el('img', 'lt-photo');
     photo.src = card.photo;
@@ -66,7 +77,7 @@ export function drawLetter(card, audio) {
     const fill = el('i', '');
     bar.append(fill);
     player.append(button, bar);
-    root.append(player, el('p', 'lt-voice', card.cloned ? `AI-made from ${card.from}’s own voice` : 'AI voice'));
+    root.append(player, el('p', 'lt-voice', [card.cloned ? `AI-made from ${card.from}’s own voice` : 'AI voice', card.avatar && 'AI-made 3D figure from a selfie'].filter(Boolean).join(' · ')));
 
     const show = () => {
       button.innerHTML = audio.paused ? ICON.play : ICON.pause;
