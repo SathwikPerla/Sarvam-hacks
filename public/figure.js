@@ -170,7 +170,7 @@ export async function createFigure(avatar, label) {
   // open 0..1, wide -1..1, blink 0..1, turn in radians.
   function pose({ open = 0, wide = 0, blink = 0, yaw = 0, pitch = 0, roll = 0 }) {
     const { base, jaw, lift, wide: side, skin, faceH, mouthWidth } = shape;
-    const drop = open * faceH * 0.085 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.016, spread = wide * (wide < 0 ? 0.24 : 0.15);
+    const drop = open * faceH * 0.062 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.016, spread = wide * (wide < 0 ? 0.24 : 0.15);
     for (let i = 0; i < skin; i++) {
       const k = i * 3;
       position[k] = base[k] + side[i] * spread;

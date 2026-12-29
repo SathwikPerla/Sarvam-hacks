@@ -60,7 +60,7 @@ export function drawPortrait(sheet, point) {
   const light = [];
   for (let y = Math.round(face.top * h); y < face.bottom * h; y += 4) for (let x = Math.round(face.left * w); x < face.right * w; x += 4) { const i = y * w + x; light.push(rgb[0][i] * 0.3 + rgb[1][i] * 0.59 + rgb[2][i] * 0.11); }
   light.sort((a, b) => a - b);
-  const middle = light[light.length >> 1] || 0.5, gamma = clamp(Math.log(0.62) / Math.log(clamp(middle, 0.05, 0.95)), 0.45, 1.25);
+  const middle = light[light.length >> 1] || 0.5, gamma = clamp(Math.log(0.6) / Math.log(clamp(middle, 0.05, 0.95)), 0.45, 1.25);
   rgb = rgb.map((channel) => channel.map((v) => v ** gamma));
 
   const grey = Float32Array.from({ length: size }, (_, i) => rgb[0][i] * 0.3 + rgb[1][i] * 0.59 + rgb[2][i] * 0.11);
@@ -71,28 +71,40 @@ export function drawPortrait(sheet, point) {
 
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const clouds = (() => {
+    // Large soft blotches, stretched to 0..1.
+    const n = blur(Float32Array.from({ length: size }, random), w, h, 16);
+    let lo = 1, hi = 0;
+    for (const v of n) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    return n.map((v) => (v - lo) / (hi - lo || 1));
+  })();
   const grain = blur(Float32Array.from({ length: size }, random), w, h, 1);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, at = i * 4;
     let c = [colour[0][i], colour[1][i], colour[2][i]];
     const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-    // A few flat tones, lifted towards warm paper.
-    const steps = Math.round(l * 7) / 7, tone = (l * 0.85 + steps * 0.15) * 0.76 + 0.19;
-    c = c.map((v, k) => { const s = l + (v - l) * 1.2; return s * tone / Math.max(l, 0.08) * 0.92 + [0.99, 0.96, 0.9][k] * 0.08; });
+    // Watercolour: darks stay dark and neutral, light areas let the warm paper through, pigment pools unevenly.
+    const steps = Math.round(l * 6) / 6, flat = l * 0.75 + steps * 0.25;
+    const dark = smooth(0.42, 0.1, flat), pool = (clouds[i] - 0.5) * 1.1;
+    const tone = clamp(flat * (1.02 - dark * 0.42) + 0.05 + pool * (0.1 + 0.12 * (1 - Math.abs(flat - 0.5) * 2)));
+    const rich = 0.95 * (1 - dark * 0.55), thin = smooth(0.45, 0.95, flat) * 0.22 + 0.04;
+    // The paint runs out towards the bottom, in an uneven edge.
+    const fade = smooth(0.93, 1.02, y / h + pool * 0.07) * 0.85;
+    c = c.map((v, k) => { const paint = tone + (v - l) * rich, sheet = [0.99, 0.97, 0.93][k]; return (paint * (1 - thin) + sheet * thin) * (1 - fade) + sheet * fade; });
     // Pencil strokes in the shade.
     const wobble = Math.sin(y * 0.05) * 1.5, stroke = 0.5 + 0.5 * Math.sin((x + y + wobble) * 0.9);
-    const shade = (1 - smooth(0.25, 0.55, soft[i])) * 0.16 * stroke;
+    const shade = smooth(0.2, 0.36, soft[i]) * (1 - smooth(0.36, 0.55, soft[i])) * 0.12 * stroke;
     // Ink where the picture gets darker than its surroundings.
-    const ink = clamp(smooth(0.018, 0.08, broad[i] - fine[i]) * 0.7 + smooth(0.06, 0.2, wideBlur[i] - fine[i]) * 0.3);
-    const paper = 1 + (grain[i] - 0.5) * 0.16;
+    const ink = clamp(smooth(0.014, 0.05, broad[i] - fine[i]) * 0.85 + smooth(0.05, 0.16, wideBlur[i] - fine[i]) * 0.35);
+    const paper = 1 + (grain[i] - 0.5) * 0.2;
     const inside = smooth(0.4, 0.62, mask[i]);
     // A pencil outline where the person meets the paper edge.
-    const outline = Math.exp(-(((mask[i] - 0.5) / 0.22) ** 2)) * 0.7;
+    const outline = Math.exp(-(((mask[i] - 0.5) / 0.2) ** 2)) * 0.8;
     for (let k = 0; k < 3; k++) {
       let v = c[k] * (1 - shade);
-      v = v * (1 - ink) + [0.2, 0.13, 0.12][k] * ink;
+      v = v * (1 - ink) + [0.12, 0.1, 0.1][k] * ink;
       v = v * inside + [0.995, 0.985, 0.955][k] * (1 - inside);
-      v = v * (1 - outline) + [0.25, 0.17, 0.15][k] * outline;
+      v = v * (1 - outline) + [0.14, 0.11, 0.11][k] * outline;
       data[at + k] = clamp(v * paper) * 255;
     }
     const cut = smooth(0.02, 0.06, edge[i]) * 255;
@@ -105,7 +117,7 @@ export function drawPortrait(sheet, point) {
   const path = (list) => { ctx.beginPath(); list.forEach((i, n) => ctx[n ? 'lineTo' : 'moveTo'](...px(i))); };
   for (const i of [205, 425]) {
     const [x, y] = px(i), glow = ctx.createRadialGradient(x, y, 0, x, y, unit * 0.17);
-    glow.addColorStop(0, 'rgba(232,96,84,.2)');
+    glow.addColorStop(0, 'rgba(226,110,90,.13)');
     glow.addColorStop(1, 'rgba(232,96,84,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(x - unit * 0.2, y - unit * 0.2, unit * 0.4, unit * 0.4);
@@ -113,7 +125,7 @@ export function drawPortrait(sheet, point) {
   ctx.lineCap = ctx.lineJoin = 'round';
   path(LIPS);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(190,78,74,.27)';
+  ctx.fillStyle = 'rgba(178,84,78,.16)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(92,40,36,.45)';
   ctx.lineWidth = unit * 0.007;
