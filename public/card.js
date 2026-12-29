@@ -1,4 +1,6 @@
 // Draws a letter and plays it, lighting up the words as they are spoken.
+import { wordTimes } from './lips.js';
+
 export const DESIGNS = { inland: 'Inland letter', marigold: 'Marigold', monsoon: 'Monsoon', truck: 'Truck art' };
 const ICON = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l14 8-14 8z"/></svg>',
@@ -24,7 +26,7 @@ export function toAudioFile(base64) {
 }
 
 // card: { to, from, message, language, design, photo, cloned, createdAt }. audio: an Audio element, or null for a preview.
-// figure: the sender's talking 3D figure, if they made one.
+// figure: the sender's talking drawing, if they made one.
 export function drawLetter(card, audio, figure) {
   const root = el('article', `letter d-${card.design}`);
   const top = el('div', 'lt-top');
@@ -43,7 +45,7 @@ export function drawLetter(card, audio, figure) {
     root.append(figure.el);
     figure.start();
   } else if (card.avatar) {
-    // 3D is not available here, so show the still picture.
+    // The moving drawing is not available here, so show the still picture.
     const still = el('img', 'lt-photo');
     still.src = card.avatar.still;
     still.alt = card.from;
@@ -59,12 +61,10 @@ export function drawLetter(card, audio, figure) {
   const text = el('p', 'lt-text');
   text.lang = card.language;
   const words = [];
-  let length = 0;
   for (const part of card.message.split(/(\s+)/)) {
     if (!part.trim()) { text.append(part); continue; }
     const span = el('span', '', part);
-    words.push({ span, start: length });
-    length += part.length;
+    words.push({ span });
     text.append(span);
   }
   root.append(text, el('p', 'lt-from', card.from));
@@ -77,17 +77,19 @@ export function drawLetter(card, audio, figure) {
     const fill = el('i', '');
     bar.append(fill);
     player.append(button, bar);
-    root.append(player, el('p', 'lt-voice', [card.cloned ? `AI-made from ${card.from}’s own voice` : 'AI voice', card.avatar && 'AI-made 3D figure from a selfie'].filter(Boolean).join(' · ')));
+    root.append(player, el('p', 'lt-voice', [card.cloned ? `AI-made from ${card.from}’s own voice` : 'AI voice', card.avatar && 'Drawing made from a selfie'].filter(Boolean).join(' · ')));
 
     const show = () => {
       button.innerHTML = audio.paused ? ICON.play : ICON.pause;
       button.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
       root.classList.toggle('playing', !audio.paused);
     };
+    let times = null;
     const frame = () => {
+      if (!times && audio.duration) times = wordTimes(words.map((w) => w.span.textContent), card.timings, audio.duration);
       const done = audio.duration ? audio.currentTime / audio.duration : 0;
       fill.style.transform = `scaleX(${done})`;
-      for (const { span, start } of words) span.classList.toggle('said', start <= done * length);
+      words.forEach(({ span }, i) => span.classList.toggle('said', done === 1 || !!times && times[i][0] <= audio.currentTime + 0.05));
       if (!audio.paused) requestAnimationFrame(frame);
     };
     button.onclick = () => { audio.paused ? audio.play() : audio.pause(); };

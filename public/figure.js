@@ -1,6 +1,9 @@
-// The sender's talking 3D figure. The shape and the texture both come from one selfie:
-// 468 face points give the depth, and the surface continues outwards over hair, neck and shoulders.
+// The sender as a hand-drawn paper cut-out that speaks. Shape and drawing both come from one selfie:
+// 468 face points let the lips, jaw and eyelids move, and drawing.js turns the photo into the drawing.
 // Nothing here needs a face model, so letters open quickly on any phone.
+import { drawPortrait } from './drawing.js';
+import { FPS, mouthTrack } from './lips.js';
+
 export const SIZE = { w: 480, h: 600 }; // selfie crop; the saved image holds the crop with its cut-out mask below it
 export const POINTS = 468;
 
@@ -48,8 +51,8 @@ void main(){
     vec3 c=mix(vec3(.25,.09,.085),vec3(.50,.23,.21),smoothstep(.04,.30,vM.y));
     gl_FragColor=vec4(c*mix(.75,1.,smoothstep(0.,.6,side)),1.); return;
   }
-  float a=smoothstep(.45,.85,texture2D(tex,vec2(vUv.x,.5+vUv.y*.5)).r);
-  a*=smoothstep(1.,.86,vUv.y)*smoothstep(0.,.05,vUv.x)*smoothstep(1.,.95,vUv.x);
+  float a=smoothstep(.3,.7,texture2D(tex,vec2(vUv.x,.5+vUv.y*.5)).r);
+  a*=smoothstep(.995,.985,vUv.y)*smoothstep(.0,.008,vUv.x)*smoothstep(1.,.992,vUv.x);
   if(a<.02) discard;
   vec3 c=texture2D(tex,vec2(vUv.x,min(vUv.y*.5,.498))).rgb*vLight;
   gl_FragColor=vec4(c*a,a);
@@ -69,7 +72,7 @@ function buildShape(points) {
   const upper = new Set(UPPER_LIP), lower = new Set(LOWER_LIP);
   for (let i = 0; i < POINTS; i++) {
     const [x, y] = xy(i), across = Math.abs(x - mx);
-    const lip = Math.sqrt(clamp(1 - (across / (half * 1.12)) ** 2));
+    const lip = clamp(1 - (across / (half * 1.04)) ** 2) ** 0.8;
     const down = (y - my) / (chin - my);
     jaw.push(lower.has(i) ? lip : upper.has(i) ? 0 : smooth(0.02, 0.5, down) * (1 - smooth(0.35, 1.05, across / faceHalf)));
     lift.push(upper.has(i) ? lip : 0);
@@ -112,51 +115,6 @@ function buildShape(points) {
   return { base, uv, jaw, lift, wide, normals, skin, index: new Uint16Array([...mouth, ...tris]), faceH: faceH / unit, mouthWidth: (half * 2) / unit, pivot: [(cx - w / 2) / unit, (h / 2 - chin) / unit, -0.45 * faceHalf / unit] };
 }
 
-/* ---------- Voice to mouth shapes ---------- */
-function fft(re, im) {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
-  for (let len = 2; len <= n; len <<= 1) {
-    const a = -2 * Math.PI / len;
-    for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) {
-      const c = Math.cos(a * k), s = Math.sin(a * k), p = i + k, q = p + len / 2;
-      const x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c;
-      re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y;
-    }
-  }
-}
-const percentile = (list, p) => { const s = [...list].sort((a, b) => a - b); return s[Math.floor((s.length - 1) * p)] ?? 0; };
-const FPS = 50;
-
-// Loudness opens the mouth. The first two resonances of the voice tell "aa" from "ee" and "oo".
-export function mouthTrack(samples, rate) {
-  const hop = rate / FPS, N = 512, count = Math.ceil(samples.length / hop);
-  const loud = new Float32Array(count), first = new Float32Array(count), second = new Float32Array(count);
-  for (let f = 0; f < count; f++) {
-    const re = new Float32Array(N), im = new Float32Array(N), start = Math.round(f * hop - N / 2 + hop / 2);
-    let sum = 0;
-    for (let i = 0; i < N; i++) { const s = samples[start + i] || 0; sum += s * s; re[i] = s * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); }
-    loud[f] = Math.sqrt(sum / N);
-    fft(re, im);
-    const centre = (lo, hi) => { let a = 0, b = 1e-9; for (let k = Math.round(lo * N / rate); k <= hi * N / rate; k++) { const m = Math.hypot(re[k], im[k]); a += m * k * rate / N; b += m; } return a / b; };
-    first[f] = centre(220, 1000);
-    second[f] = centre(900, 3000);
-  }
-  const peak = percentile(loud, 0.92) || 1, voiced = [...loud.keys()].filter((f) => loud[f] > peak * 0.25);
-  const range = (list) => { const v = voiced.map((f) => list[f]); return [percentile(v, 0.1), percentile(v, 0.9)]; };
-  const [a1, b1] = range(first), [a2, b2] = range(second);
-  const open = new Float32Array(count), wide = new Float32Array(count);
-  let o = 0, w = 0;
-  for (let f = 0; f < count; f++) {
-    const level = smooth(0.06, 0.95, loud[f] / peak);
-    const f1 = clamp((first[f] - a1) / (b1 - a1 || 1)), f2 = clamp((second[f] - a2) / (b2 - a2 || 1));
-    const goal = level * (0.38 + 0.62 * f1), goalWide = level * (f2 * 2 - 1);
-    o += (goal - o) * (goal > o ? 0.6 : 0.45);
-    w += (goalWide - w) * 0.35;
-    open[f] = o; wide[f] = w;
-  }
-  return { open, wide };
-}
 const at = (list, time) => { const x = clamp(time * FPS, 0, list.length - 1), i = Math.floor(x), k = x - i; return list[i] * (1 - k) + (list[i + 1] ?? list[i]) * k; };
 
 /* ---------- Drawing ---------- */
@@ -166,6 +124,7 @@ const loadImage = (src) => new Promise((done, fail) => { const i = new Image(); 
 export async function createFigure(avatar, label) {
   const image = await loadImage(avatar.image);
   const shape = buildShape(avatar.points);
+  const drawing = drawPortrait(image, (i) => [avatar.points[i * 3] / SIZE.w, avatar.points[i * 3 + 1] / SIZE.h]);
   const canvas = document.createElement('canvas');
   canvas.width = SIZE.w * 1.5; canvas.height = SIZE.h * 1.5;
   canvas.className = 'lt-figure';
@@ -199,7 +158,7 @@ export async function createFigure(avatar, label) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shape.index, gl.STATIC_DRAW);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawing);
   for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   const uniform = (name) => gl.getUniformLocation(program, name);
   const turnAt = uniform('turn'), rollAt = uniform('roll');
@@ -211,7 +170,7 @@ export async function createFigure(avatar, label) {
   // open 0..1, wide -1..1, blink 0..1, turn in radians.
   function pose({ open = 0, wide = 0, blink = 0, yaw = 0, pitch = 0, roll = 0 }) {
     const { base, jaw, lift, wide: side, skin, faceH, mouthWidth } = shape;
-    const drop = open * faceH * 0.07 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.008, spread = wide * 0.1;
+    const drop = open * faceH * 0.085 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.016, spread = wide * (wide < 0 ? 0.24 : 0.15);
     for (let i = 0; i < skin; i++) {
       const k = i * 3;
       position[k] = base[k] + side[i] * spread;
@@ -233,32 +192,23 @@ export async function createFigure(avatar, label) {
     gl.drawElements(gl.TRIANGLES, shape.index.length, gl.UNSIGNED_SHORT, 0);
   }
 
-  let audio = null, track = null, drag = 0, dragGoal = 0, blinkAt = 1.5, running = false, dead = false, turn = 0;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let audio = null, track = null, blinkAt = 1.5, running = false, dead = false;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function frame(ms) {
     if (dead || !canvas.isConnected) { running = false; return; }
     const s = ms / 1000, talking = audio && track && !audio.paused;
-    const open = talking ? at(track.open, audio.currentTime) : 0, wide = talking ? at(track.wide, audio.currentTime) : 0;
     if (s > blinkAt + 0.2) blinkAt = s + 1.8 + Math.random() * 3;
-    const blink = still ? 0 : Math.sin(clamp((s - blinkAt) / 0.18) * Math.PI);
-    drag += (dragGoal - drag) * 0.15;
-    const sway = still ? 0 : talking ? 1 : 0.55;
-    turn += (sway - turn) * 0.04;
+    // The head tilts in small steps, like stop-motion paper. The lips stay smooth.
+    const step = Math.floor(s * 8) / 8;
     pose({
-      open, wide, blink,
-      yaw: clamp(drag + turn * (0.13 * Math.sin(s * 0.9) + 0.05 * Math.sin(s * 2.3)), -0.34, 0.34),
-      pitch: turn * 0.03 * Math.sin(s * 1.3) + (still ? 0 : open * 0.035),
-      roll: turn * 0.018 * Math.sin(s * 0.7),
+      open: talking ? at(track.open, audio.currentTime) : 0,
+      wide: talking ? at(track.wide, audio.currentTime) : 0,
+      blink: calm ? 0 : Math.sin(clamp((s - blinkAt) / 0.18) * Math.PI),
+      roll: calm ? 0 : (talking ? 0.022 : 0.01) * Math.sin(step * 1.7),
     });
     requestAnimationFrame(frame);
   }
   const start = () => { if (!running && !dead) { running = true; requestAnimationFrame(frame); } };
-
-  // Drag to look around the figure. One photo has no back of the head, so the turn is limited.
-  let from = null;
-  canvas.onpointerdown = (e) => { from = e.clientX - dragGoal * 300; canvas.setPointerCapture(e.pointerId); };
-  canvas.onpointermove = (e) => { if (from != null) dragGoal = clamp((e.clientX - from) / 300, -0.32, 0.32); };
-  canvas.onpointerup = canvas.onpointercancel = () => { from = null; dragGoal = 0; };
   pose({});
   // A flat copy, for link previews and for phones that drop the 3D view when switching apps.
   const picture = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height, className: 'lt-figure' });
@@ -276,12 +226,12 @@ export async function createFigure(avatar, label) {
     picture,
     start,
     pose,
-    // The voice is analysed from its own copy, so playback itself is never touched.
-    async attach(nextAudio, file) {
+    // The voice is read from its own copy, so playback itself is never touched.
+    async attach(nextAudio, file, message, timings) {
       audio = nextAudio; track = null;
       if (!audio) return;
       const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await file.arrayBuffer());
-      if (audio === nextAudio) track = mouthTrack(decoded.getChannelData(0), decoded.sampleRate);
+      if (audio === nextAudio) track = mouthTrack(message, timings, decoded.getChannelData(0), decoded.sampleRate);
     },
     destroy() { dead = true; gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };

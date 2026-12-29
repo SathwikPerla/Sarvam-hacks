@@ -12,7 +12,7 @@ Many of us talk to grandparents, or to friends from other states, in a language 
 
 1. **Record** up to 28 seconds, in any language Sarvam understands. Typing works too.
 2. **Choose** their language, one of four letter designs, and a photo if you like.
-3. **Take a selfie** (optional) to add a 3D figure of you that speaks the letter, with lips that follow your voice.
+3. **Take a selfie** (optional) to add a hand-drawn you that speaks the letter, with lips that follow the words.
 4. **Send** a private link on WhatsApp.
 5. **They open** an envelope that greets them in their language. The words light up as your voice speaks.
 6. **They reply** in their voice, and you hear it in your language.
@@ -31,13 +31,14 @@ Letters can be sent in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Od
 | Check the translation: family words, gender, script | Sarvam 105B | `api/translate.js` |
 | Speak in the sender's own voice | Instant voice cloning | `api/speak.js` |
 | Speak in a ready-made voice | Bulbul (`bulbul:v3`) | `api/speak.js` |
+| Time every spoken word, for the lips and the highlighted text | Saaras word timestamps (`saaras:v4`) | `api/speak.js` |
 
-## How the 3D figure works
+## How the talking drawing works
 
 - `public/selfie.js` finds 468 face points in the selfie and cuts out the person, using MediaPipe in the sender's browser.
-- `public/figure.js` builds a WebGL surface from those points, with the selfie as its texture, and continues it over the hair, neck and shoulders. Facing forward, it looks like the photo.
-- The voice is analysed in the reader's browser. Loudness opens the mouth, and the voice's resonances shape it for sounds like "aa", "ee" and "oo".
-- One photo has no back of the head, so the figure turns only a little to each side.
+- `public/drawing.js` redraws the photo as a paper cut-out: washes of colour, ink lines, pencil shading and a white paper edge.
+- `public/lips.js` moves the lips. Saaras gives the time of every word (`timestamp_granularity: word`), and the letters inside each word choose the mouth shapes. Indian scripts share one layout in Unicode, so one table covers them all: "Amma" closes the lips on the "m" in every script.
+- `public/figure.js` moves the lips, jaw and eyelids of the drawing with WebGL.
 
 ## Run it locally
 
@@ -63,5 +64,5 @@ Import the repo in Vercel, add `SARVAM_API_KEY`, connect a private Blob store, a
 - Your voice clip is sent only with the request that makes your letter. The app does not save a voice profile.
 - A letter is stored only when you send it or copy its link. Anyone with the link can open it.
 - You can delete a letter from the browser that sent it.
-- The selfie is processed in your browser. If you send the letter, the cut-out selfie and face points are stored with it, and the figure shows in the link preview. MediaPipe sends usage statistics to Google, not your photo.
+- The selfie is processed in your browser. If you send the letter, the selfie and face points are stored with it, and the drawing shows in the link preview. MediaPipe sends usage statistics to Google, not your photo.
 - Letters are labelled as AI-made. Use only your own voice and face.

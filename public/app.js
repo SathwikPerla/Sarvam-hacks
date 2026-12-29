@@ -18,7 +18,7 @@ let made = null;   // { message, language, senderLanguage, audio, cloned }
 let player = null; // Audio element for the made letter
 let voiceFile = null;
 let avatar = null; // { points, image } from the selfie
-let figure = null; // the 3D figure on screen
+let figure = null; // the talking drawing on screen
 let shared = null; // { id, key } while the saved copy matches the preview
 let version = 0;   // goes up with every change, so a slow save cannot bring back an old link
 
@@ -55,6 +55,7 @@ function currentCard() {
     language: made?.language || 'en-IN',
     message: made?.message || 'Your message will appear here in their language, and light up word by word as they listen.',
     cloned: made?.cloned,
+    timings: made?.timings,
   };
 }
 function draw() { $('preview').replaceChildren(drawLetter(currentCard(), made && player, figure)); }
@@ -84,7 +85,7 @@ $('photo').onchange = async () => {
   } catch { status('That photo could not be opened. Try a JPG or PNG.', true); }
 };
 
-/* ---------- 3D figure from a selfie ---------- */
+/* ---------- Talking drawing from a selfie ---------- */
 let camera = null;
 let attempt = 0; // goes up when the camera closes, so a cancelled selfie is dropped
 function closeCamera() {
@@ -97,7 +98,7 @@ function closeCamera() {
 function removeFigure() {
   figure?.destroy();
   figure = avatar = null;
-  $('selfie').textContent = 'Make my 3D figure';
+  $('selfie').textContent = 'Draw me from a selfie';
 }
 const selfieStatus = (message, isError = false) => status(message, isError, 'selfieNote');
 $('selfie').onclick = async () => {
@@ -111,7 +112,7 @@ $('selfie').onclick = async () => {
     await $('video').play();
     selfieStatus('Fit your face in the oval.');
     import('./selfie.js').then((m) => m.loadTools()).catch(() => {}); // get a head start; errors show after the photo
-  } catch { closeCamera(); selfieStatus('I need camera access to make your figure. You can send the letter without one.', true); }
+  } catch { closeCamera(); selfieStatus('I need camera access to draw you. You can send the letter without one.', true); }
   $('selfie').disabled = false;
 };
 addEventListener('pagehide', closeCamera);
@@ -124,21 +125,21 @@ $('snap').onclick = async () => {
   video.pause();
   $('snap').disabled = true;
   const mine = attempt;
-  selfieStatus('Building your 3D figure. The first time can take a few seconds…');
+  selfieStatus('Drawing you. The first time can take a few seconds…');
   await new Promise((done) => setTimeout(done, 50)); // let the message appear first
   try {
     const { buildAvatar } = await import('./selfie.js');
     const made3d = await buildAvatar(shot);
     if (mine !== attempt) return;
-    const next = await createFigure(made3d, '3D figure of you');
+    const next = await createFigure(made3d, 'Drawing of you');
     if (mine !== attempt) return next.destroy();
     figure = next;
     avatar = made3d;
-    if (player) figure.attach(player, voiceFile).catch(console.error);
+    if (player) figure.attach(player, voiceFile, made.message, made.timings).catch(console.error);
     closeCamera();
-    $('selfie').textContent = 'Remove my 3D figure';
+    $('selfie').textContent = 'Remove my drawing';
     changed();
-    selfieStatus('Your figure is in the letter. Drag it to look around.');
+    selfieStatus('Your drawing is in the letter.');
   } catch (e) {
     if (mine !== attempt) return;
     selfieStatus(e.message, true);
@@ -260,12 +261,12 @@ $('make').onclick = async () => {
     status(voice === 'own' ? `Teaching your voice ${langName(target)}…` : 'Recording the letter…');
     const spoken = await post('speak', { text: translated.text, language: target, voice, clip: voice === 'own' ? clip : undefined });
 
-    made = { message: translated.text, language: target, senderLanguage: translated.source, audio: spoken.audio, cloned: spoken.cloned };
+    made = { message: translated.text, language: target, senderLanguage: translated.source, audio: spoken.audio, cloned: spoken.cloned, timings: spoken.timings };
     const file = toAudioFile(spoken.audio);
     if (player) URL.revokeObjectURL(player.src);
     player = new Audio(URL.createObjectURL(file));
     voiceFile = file;
-    figure?.attach(player, file).catch(console.error);
+    figure?.attach(player, file, made.message, made.timings).catch(console.error);
     $('download').href = player.src;
     $('starter').textContent = polished.callStarter;
     $('starterBox').hidden = !polished.callStarter;

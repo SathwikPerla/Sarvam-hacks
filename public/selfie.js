@@ -1,4 +1,4 @@
-// Turns a selfie into the figure's data. Everything here runs in the sender's browser.
+// Turns a selfie into the drawing's data. Everything here runs in the sender's browser.
 import { POINTS, SIZE } from './figure.js';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
@@ -14,7 +14,7 @@ export function loadTools() {
       ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: `${MODELS}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`, delegate: 'CPU' }, runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false }),
     ]);
     return { face, cutout };
-  })().catch((err) => { tools = null; console.error(err); throw new Error('The 3D tools could not load. Check your internet and try again.'); });
+  })().catch((err) => { tools = null; console.error(err); throw new Error('The drawing tools could not load. Check your internet and try again.'); });
   return tools;
 }
 
@@ -34,7 +34,7 @@ export async function buildAvatar(source) {
   const turn = gap(1, 234) / (gap(1, 234) + gap(1, 454));
   if (turn < 0.34 || turn > 0.66) throw new Error('Look straight at the camera and try again.');
   if (Math.abs(p[33][1] - p[263][1]) > gap(33, 263) * 0.25) throw new Error('Keep your head straight and try again.');
-  if (gap(13, 14) > faceH * 0.035) throw new Error('Close your lips and try again. The figure opens them when it speaks.');
+  if (gap(13, 14) > faceH * 0.035) throw new Error('Close your lips and try again. The drawing opens them when it speaks.');
 
   // Crop to head and shoulders.
   const top = Math.max(0, p[10][1] - faceH * 0.75), bottom = Math.min(H, p[152][1] + faceH * 0.85);
