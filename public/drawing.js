@@ -70,11 +70,11 @@ export function drawPortrait(sheet, point, painted) {
     return source;
   }
 
-  // Even out the light, measured on the face.
+  // Even out the light, measured on the face. Only part of the way, so skin keeps its own depth.
   const light = [];
   for (let y = Math.round(face.top * h); y < face.bottom * h; y += 4) for (let x = Math.round(face.left * w); x < face.right * w; x += 4) { const i = y * w + x; light.push(rgb[0][i] * 0.3 + rgb[1][i] * 0.59 + rgb[2][i] * 0.11); }
   light.sort((a, b) => a - b);
-  const middle = light[light.length >> 1] || 0.5, gamma = clamp(Math.log(0.6) / Math.log(clamp(middle, 0.05, 0.95)), 0.45, 1.25);
+  const middle = light[light.length >> 1] || 0.5, aim = clamp(middle * 0.6 + 0.2, 0.36, 0.56), gamma = clamp(Math.log(aim) / Math.log(clamp(middle, 0.05, 0.95)), 0.45, 1.35);
   rgb = rgb.map((channel) => channel.map((v) => v ** gamma));
 
   const grey = Float32Array.from({ length: size }, (_, i) => rgb[0][i] * 0.3 + rgb[1][i] * 0.59 + rgb[2][i] * 0.11);
@@ -101,7 +101,7 @@ export function drawPortrait(sheet, point, painted) {
     const steps = Math.round(l * 6) / 6, flat = l * 0.75 + steps * 0.25;
     const dark = smooth(0.42, 0.1, flat), pool = (clouds[i] - 0.5) * 1.1;
     const tone = clamp(flat * (1.02 - dark * 0.42) + 0.05 + pool * (0.1 + 0.12 * (1 - Math.abs(flat - 0.5) * 2)));
-    const rich = 0.95 * (1 - dark * 0.55), thin = smooth(0.45, 0.95, flat) * 0.22 + 0.04;
+    const rich = 1.05 * (1 - dark * 0.1), thin = smooth(0.55, 1, flat) * 0.12;
     // The paint runs out towards the bottom, in an uneven edge.
     const fade = smooth(0.93, 1.02, y / h + pool * 0.07) * 0.85;
     c = c.map((v, k) => { const paint = tone + (v - l) * rich, sheet = [0.99, 0.97, 0.93][k]; return (paint * (1 - thin) + sheet * thin) * (1 - fade) + sheet * fade; });
