@@ -90,11 +90,11 @@ function scissors(ctx, x, y, angle, open) {
   ctx.restore();
 }
 
-// layers: { photo, cutout, drawing } canvases that line up. drawing may be a promise: the scene waits for it
-// before painting. Resolves when the scene ends, or with 'skipped' when it is tapped.
+// layers: { photo, cutout, drawing } canvases that line up. drawing is a promise of a painted portrait, or of null
+// when there is none: then the cut-out itself is the result, and the scene ends without painting. Resolves when the scene ends, or with 'skipped' when it is tapped.
 export function playCutting(canvas, { photo, cutout, drawing: coming }) {
-  let drawing = null;
-  Promise.resolve(coming).then((picture) => { drawing = picture || cutout; }, () => { drawing = cutout; });
+  let drawing = null, plain = false;
+  Promise.resolve(coming).then((picture) => { drawing = picture || cutout; plain = !picture; }, () => { drawing = cutout; plain = true; });
   const line = outline(cutout);
   if (!line.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
   canvas.width = W; canvas.height = H;
@@ -115,7 +115,7 @@ export function playCutting(canvas, { photo, cutout, drawing: coming }) {
   const [painted, paintedCtx] = layer();
 
   const scraps = [[0, 0, W / 2, H * 0.45, -1], [W / 2, 0, W / 2, H * 0.45, 1], [0, H * 0.45, W / 2, H * 0.55, -1], [W / 2, H * 0.45, W / 2, H * 0.55, 1]];
-  const CUT = [0.55, 3.2], FALL = [3.25, 4.1], PAINT = [4.2, 5.6], END = 6.1;
+  const CUT = [0.55, 3.2], FALL = [3.25, 4.1], PAINT = [4.2, 5.6], END = 6.1, SETTLE = [4.4, 5];
   const lifted = (picture, up) => {
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.42)'; ctx.shadowBlur = 8 + up * 24; ctx.shadowOffsetY = 4 + up * 18;
@@ -166,8 +166,8 @@ export function playCutting(canvas, { photo, cutout, drawing: coming }) {
       lifted(cutout, ease(fall * 1.6)); ctx.restore();
       return;
     }
-    const up = ease(fall * 1.6) * (1 - ease(part(s, PAINT[1], END)));
-    if (paint === 0) return lifted(cutout, up);
+    const up = ease(fall * 1.6) * (1 - ease(plain ? part(s, ...SETTLE) : part(s, PAINT[1], END)));
+    if (paint === 0 || plain) return lifted(cutout, up);
     // A wide brush sweeps down over the cut-out.
     paintedCtx.globalCompositeOperation = 'source-over';
     paintedCtx.clearRect(0, 0, W, H);
@@ -201,7 +201,7 @@ export function playCutting(canvas, { photo, cutout, drawing: coming }) {
       if (!drawing && (ms - begun) / 1000 - waited > PAINT[0] - 0.05) waited += (ms - before) / 1000;
       before = ms;
       const s = (ms - begun) / 1000 - waited, tick = Math.floor(s * FPS);
-      if (s >= END || canvas.offsetParent === null) return finish();
+      if (s >= (plain ? SETTLE[1] + 0.2 : END) || canvas.offsetParent === null) return finish();
       const beat = Math.floor(ms / 1000 * FPS);
       if (beat !== shown) { shown = beat; try { draw(tick / FPS, drawing ? tick : beat); } catch (err) { console.error(err); return finish(); } }
       requestAnimationFrame(frame);

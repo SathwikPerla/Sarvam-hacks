@@ -5,7 +5,7 @@
 ## Before you record
 
 - [ ] Open https://bolchitthi.vercel.app and refresh it.
-- [ ] Have your drawing or a clear front-facing photo of yourself ready.
+- [ ] Have the picture of yourself you want to use ready: front-facing, lips closed.
 - [ ] Make one full letter as practice, so you know it works.
 - [ ] Sit somewhere quiet. Turn on Do Not Disturb.
 - [ ] Mac: press Cmd+Shift+5, choose **Record Selected Portion**, and turn on your microphone under **Options**.
@@ -32,7 +32,7 @@
 
 **Show:** pick their language. Then add your picture and let the scissors scene play.
 
-> "I add my picture, it cuts me out of paper, and that little drawing will speak my letter."
+> "I add my picture, it cuts me out of paper, and that little cut-out will speak my letter."
 
 **Show:** tap **Make my letter**. Cut out the waiting time when you edit.
 
@@ -52,7 +52,7 @@ If a friend or family member agrees to be filmed, record them opening it. Their 
 > "It runs on Sarvam. Saaras listens and times every word for the lips. Sarvam 105B checks the translation, so family words come out right. Mayura or Sarvam Translate translates it, and voice cloning says it in my voice."
 
 ### 7. The end (2:00 to 2:10)
-**Show:** your drawing speaking, or your face.
+**Show:** your picture speaking, or your face.
 
 > "I joined this hackathon really late, and this is what I made. Send one to someone you haven't called in a while."
 

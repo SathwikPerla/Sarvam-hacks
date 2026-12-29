@@ -20,9 +20,8 @@ export function loadTools() {
 
 const newCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
 
-// source: a canvas holding the selfie, or a picture that is already a drawing (painted).
-// Returns { points, image, painted }.
-export async function buildAvatar(source, painted = false) {
+// source: a canvas holding the selfie or an uploaded picture. Returns { points, image, asIs }.
+export async function buildAvatar(source) {
   const { face, cutout } = await loadTools();
   const found = face.detect(source).faceLandmarks;
   if (!found.length) throw new Error('I could not find your face. Face the camera in good light and try again.');
@@ -31,11 +30,11 @@ export async function buildAvatar(source, painted = false) {
   const p = found[0].slice(0, POINTS).map(({ x, y, z }) => [x * W, y * H, z * W]);
   const gap = (a, b) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]);
   const faceH = gap(10, 152), faceW = gap(234, 454);
-  if (faceH < (painted ? 90 : 150)) throw new Error('Move closer to the camera and try again.');
+  if (faceH < 100) throw new Error('Move closer to the camera and try again.');
   const turn = gap(1, 234) / (gap(1, 234) + gap(1, 454));
   if (turn < 0.34 || turn > 0.66) throw new Error('Look straight at the camera and try again.');
   if (Math.abs(p[33][1] - p[263][1]) > gap(33, 263) * 0.25) throw new Error('Keep your head straight and try again.');
-  if (gap(13, 14) > faceH * 0.035) throw new Error('Close your lips and try again. The drawing opens them when it speaks.');
+  if (gap(13, 14) > faceH * 0.035) throw new Error('Close your lips and try again. They open when your picture speaks.');
 
   // Crop to head and shoulders.
   const top = Math.max(0, p[10][1] - faceH * 0.75), bottom = Math.min(H, p[152][1] + faceH * 0.85);
@@ -52,13 +51,13 @@ export async function buildAvatar(source, painted = false) {
     values.forEach((v, i) => { pixels.data.fill(v * 255, i * 4, i * 4 + 3); pixels.data[i * 4 + 3] = 255; });
     mask.getContext('2d').putImageData(pixels, 0, 0);
   });
-  // A painting is used as it is, so keep more of its detail.
-  const zoom = painted ? 1.5 : 1, sheet = newCanvas(SIZE.w * zoom, SIZE.h * 2 * zoom), ctx = sheet.getContext('2d');
+  // The picture is shown as it is, so keep plenty of detail.
+  const zoom = 1.5, sheet = newCanvas(SIZE.w * zoom, SIZE.h * 2 * zoom), ctx = sheet.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.scale(zoom, zoom);
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, SIZE.w, SIZE.h); ctx.clip();
-  if (painted) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, SIZE.w, SIZE.h); }
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, SIZE.w, SIZE.h);
   ctx.drawImage(source, -x0 * scale, -top * scale, W * scale, H * scale);
   ctx.restore();
   // Overlapping copies soften the edge of the cut-out.
@@ -68,12 +67,12 @@ export async function buildAvatar(source, painted = false) {
   }
 
   // Letters accept pictures up to 400,000 characters.
-  let quality = painted ? 0.82 : 0.86, image;
-  do { image = sheet.toDataURL('image/jpeg', quality); quality -= 0.1; } while (image.length > 390000 && quality > 0.2);
+  let quality = 0.9, image;
+  do { image = sheet.toDataURL('image/jpeg', quality); quality -= 0.08; } while (image.length > 390000 && quality > 0.2);
 
   return {
     points: p.flatMap(([x, y, z]) => [(x - x0) * scale, (y - top) * scale, z * scale].map(Math.round)),
     image,
-    painted,
+    asIs: true, // show the picture itself; older letters show a drawing of it
   };
 }

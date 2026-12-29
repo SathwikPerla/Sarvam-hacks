@@ -19,7 +19,7 @@ let made = null;   // { message, language, senderLanguage, audio, cloned }
 let player = null; // Audio element for the made letter
 let voiceFile = null;
 let avatar = null; // { points, image } from the selfie
-let figure = null; // the talking drawing on screen
+let figure = null; // the talking picture on screen
 let shared = null; // { id, key } while the saved copy matches the preview
 let version = 0;   // goes up with every change, so a slow save cannot bring back an old link
 
@@ -92,7 +92,7 @@ $('photo').onchange = async () => {
   } catch { status('That photo could not be opened. Try a JPG or PNG.', true); }
 };
 
-/* ---------- Talking drawing from a selfie ---------- */
+/* ---------- Talking picture from a selfie ---------- */
 let camera = null;
 let attempt = 0; // goes up when the camera closes, so a cancelled selfie is dropped
 function closeCamera() {
@@ -122,7 +122,7 @@ $('selfie').onclick = async () => {
     await $('video').play();
     selfieStatus('Fit your face in the oval.');
     import('./selfie.js').then((m) => m.loadTools()).catch(() => {}); // get a head start; errors show after the photo
-  } catch { closeCamera(); selfieStatus('I need camera access to draw you. You can send the letter without one.', true); }
+  } catch { closeCamera(); selfieStatus('I need camera access for that. You can also upload a picture.', true); }
   $('selfie').disabled = false;
 };
 addEventListener('pagehide', closeCamera);
@@ -147,10 +147,10 @@ async function paintedVersion(shot, build) {
       method: 'POST', signal: AbortSignal.timeout(55000), headers: { 'Content-Type': 'image/jpeg' },
       body: await new Promise((done) => photo.toBlob(done, 'image/jpeg', 0.88)),
     });
-    return await build(await openPicture(await (await fetch(image)).blob()), true);
+    return await build(await openPicture(await (await fetch(image)).blob()));
   } catch (err) { console.error(err); return null; }
 }
-async function drawMe(shot, isDrawing) {
+async function drawMe(shot, isUpload) { // uploads are used as they are, never repainted
   drawing = true;
   refreshButtons();
   const mine = ++attempt;
@@ -159,21 +159,21 @@ async function drawMe(shot, isDrawing) {
   let first = null;
   try {
     const { buildAvatar } = await import('./selfie.js');
-    const own = await buildAvatar(shot, isDrawing);
+    const own = await buildAvatar(shot);
     if (mine !== attempt) return;
-    first = await createFigure(own, 'Drawing of you', true);
+    first = await createFigure(own, 'Picture of you', true);
     if (mine !== attempt) return first.destroy();
     camera?.getTracks().forEach((t) => t.stop());
 
     let result = { avatar: own, figure: first }, settled = false;
     const layers = first.layers;
     first.layers = null;
-    const painting = isDrawing ? Promise.resolve(null) : paintedVersion(shot, buildAvatar).then(async (painted) => {
+    const painting = isUpload ? Promise.resolve() : paintedVersion(shot, buildAvatar).then(async (painted) => {
       if (!painted || settled) return;
-      const better = await createFigure(painted, 'Drawing of you');
+      const better = await createFigure(painted, 'Picture of you');
       if (settled) better.destroy(); else result = { avatar: painted, figure: better };
     }).catch(console.error);
-    layers.drawing = painting.then(() => (result.figure === first ? layers.drawingNow : result.figure.picture));
+    layers.drawing = painting.then(() => (result.figure === first ? null : result.figure.picture));
 
     selfieStatus('Cutting you out. Tap the picture to skip.');
     $('camera').hidden = $('cutting').hidden = false;
@@ -182,7 +182,7 @@ async function drawMe(shot, isDrawing) {
     $('camera').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     let ended;
     try { ended = await playCutting($('cutting'), layers); } catch (e) { console.error(e); }
-    if (ended !== 'skipped') { selfieStatus('Finishing your drawing…'); await painting; }
+    if (ended !== 'skipped') { selfieStatus('Finishing your picture…'); await painting; }
     settled = true; // skipped: use what is ready
 
     if (result.figure !== first) first.destroy();
@@ -190,10 +190,10 @@ async function drawMe(shot, isDrawing) {
     avatar = result.avatar;
     if (player) figure.attach(player, voiceFile, made.message, made.timings).catch(console.error);
     closeCamera();
-    $('selfie').textContent = 'Remove my drawing';
+    $('selfie').textContent = 'Remove my picture';
     $('pickSelfie').hidden = true;
     changed();
-    selfieStatus('Your drawing is in the letter.');
+    selfieStatus('Your picture is in the letter.');
     if (recorder?.state !== 'recording') $('preview').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   } catch (e) {
     if (mine !== attempt) return;
@@ -213,7 +213,7 @@ $('selfieFile').onchange = async () => {
   const file = $('selfieFile').files[0];
   $('selfieFile').value = '';
   if (!file) return;
-  try { await drawMe(await openPicture(file), $('isDrawing').checked); } catch (e) { selfieStatus(e.message, true); }
+  try { await drawMe(await openPicture(file), true); } catch (e) { selfieStatus(e.message, true); }
 };
 // The figure on the letter's page colour, for the link preview.
 function stillPicture() {

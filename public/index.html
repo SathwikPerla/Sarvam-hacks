@@ -22,8 +22,6 @@
   label, legend { display:block; font-weight:600; margin:0 0 6px; padding:0; }
   .field { margin:0 0 18px; }
   .label { font-weight:600; margin:0 0 6px; }
-  .check { display:flex; gap:8px; align-items:center; font-weight:400; font-size:.92rem; margin:8px 0 0; }
-  .check input { width:20px; height:20px; margin:0; accent-color:var(--ink); }
   fieldset { border:0; margin:0 0 18px; padding:0; min-width:0; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   input[type=text], textarea, select { width:100%; font:inherit; color:inherit; background:#fff; border:1px solid #6d8fad; border-radius:8px; padding:11px 12px; }
@@ -98,15 +96,14 @@
       </div><p class="hint" id="voiceHint">Record a message to use your own voice.</p></fieldset>
       <fieldset><legend>Letter design</legend><div class="options" id="designs"></div></fieldset>
       <div class="field">
-        <p class="label">Your talking drawing</p>
+        <p class="label">Your talking picture</p>
         <div class="pair" id="selfieButtons"><button id="selfie" type="button">Take a selfie</button><button id="pickSelfie" type="button">Upload my picture</button></div>
         <input id="selfieFile" type="file" accept="image/*" hidden>
         <div id="camera" hidden>
           <div class="camera"><video id="video" playsinline muted></video><canvas id="cutting" hidden></canvas></div>
           <div class="pair"><button id="snap" type="button">Take photo</button><button id="cancel" type="button">Cancel</button></div>
         </div>
-        <p class="hint">You are cut out, drawn, and brought to life to speak your letter. Use only your own face: looking straight ahead, lips closed.</p>
-        <label class="check"><input id="isDrawing" type="checkbox"> My upload is already a drawing</label>
+        <p class="hint">You are cut out of the picture and speak your letter. Use only your own face: looking straight ahead, lips closed.</p>
         <p id="selfieNote" class="note" role="status"></p>
       </div>
       <div class="field"><input id="photo" type="file" accept="image/*" hidden><button id="pickPhoto" type="button">Add a photo to the letter</button></div>
@@ -121,7 +118,7 @@
         <button id="whatsapp" type="button">Send on WhatsApp</button>
         <a id="openWhatsapp" class="btn" target="_blank" rel="noopener" hidden>Open WhatsApp</a>
         <div class="pair"><button id="copy" type="button">Copy link</button><a id="download" class="btn" download="bolchitthi.mp3">Download voice</a></div>
-        <p class="hint">Sending saves the letter online. Anyone with the link can open it. Your drawing also shows in the link preview.</p>
+        <p class="hint">Sending saves the letter online. Anyone with the link can open it. Your picture also shows in the link preview.</p>
       </div>
       <p id="sendNote" class="note" role="status"></p>
       <div class="box" id="starterBox" hidden><h2>Ask on your next call</h2><p id="starter"></p></div>
@@ -130,7 +127,7 @@
     </section>
   </div>
 
-  <footer>Use only your own voice and face. Recordings and text go to Sarvam AI for processing. Your selfie may be sent to Google’s image model to be painted. Otherwise it is drawn inside your browser. Finding your face uses Google’s MediaPipe, which sends usage statistics but not your photo. BolChitthi keeps a letter only when you send it or copy its link. It is stored with the picture your drawing was made from, and anyone with the link can open it.</footer>
+  <footer>Use only your own voice and face. Recordings and text go to Sarvam AI for processing. Your picture is cut out inside your browser. Finding your face uses Google’s MediaPipe, which sends usage statistics but not your photo. BolChitthi keeps a letter only when you send it or copy its link. It is stored with your picture, including its background, and anyone with the link can open it.</footer>
 </main>
 <script type="module" src="/app.js"></script>
 </body>

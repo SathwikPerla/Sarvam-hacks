@@ -1,7 +1,7 @@
-// The sender as a hand-drawn paper cut-out that speaks. Shape and drawing both come from one selfie:
-// 468 face points let the lips, jaw and eyelids move, and drawing.js turns the photo into the drawing.
+// The sender as a paper cut-out that speaks, made from one picture:
+// 468 face points let the lips, jaw and eyelids move, and drawing.js cuts the person out.
 // Nothing here needs a face model, so letters open quickly on any phone.
-import { drawPortrait } from './drawing.js';
+import { cutOut } from './drawing.js';
 import { FPS, mouthTrack } from './lips.js';
 
 export const SIZE = { w: 480, h: 600 }; // selfie crop; the saved image holds the crop with its cut-out mask below it
@@ -118,7 +118,7 @@ function buildShape(points) {
 
 const at = (list, time) => { const x = clamp(time * FPS, 0, list.length - 1), i = Math.floor(x), k = x - i; return list[i] * (1 - k) + (list[i + 1] ?? list[i]) * k; };
 
-/* ---------- Drawing ---------- */
+/* ---------- Showing it ---------- */
 const loadImage = (src) => new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => fail(new Error('image')); i.src = src; });
 
 // avatar: { points, image }. Returns { el, attach(audio, file), pose(...), destroy() }.
@@ -126,7 +126,8 @@ const loadImage = (src) => new Promise((done, fail) => { const i = new Image(); 
 export async function createFigure(avatar, label, withLayers) {
   const image = await loadImage(avatar.image);
   const shape = buildShape(avatar.points);
-  const drawing = drawPortrait(image, (i) => [avatar.points[i * 3] / SIZE.w, avatar.points[i * 3 + 1] / SIZE.h], avatar.painted);
+  const drawing = avatar.asIs || avatar.painted ? cutOut(image)
+    : (await import('./sketch.js')).drawPortrait(image, (i) => [avatar.points[i * 3] / SIZE.w, avatar.points[i * 3 + 1] / SIZE.h]);
   const canvas = document.createElement('canvas');
   canvas.width = SIZE.w * 1.5; canvas.height = SIZE.h * 1.5;
   canvas.className = 'lt-figure';
@@ -241,15 +242,13 @@ export async function createFigure(avatar, label, withLayers) {
   };
   let layers = null;
   if (withLayers) {
-    // The same photo twice: once whole, once cut along the drawing's edge.
+    // The same picture twice: once whole, once cut out.
     const sheet = Object.assign(document.createElement('canvas'), { width: drawing.width, height: drawing.height }), ctx = sheet.getContext('2d'), half = sheet.height / 2;
     const show = (source) => { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); return flat(); };
     ctx.drawImage(image, 0, 0, sheet.width, sheet.height);
-    ctx.drawImage(drawing, 0, half, sheet.width, half, 0, half, sheet.width, half);
-    const cutout = show(sheet);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, half, sheet.width, half);
-    layers = { cutout, photo: show(sheet), drawingNow: show(drawing) };
+    layers = { photo: show(sheet), cutout: show(drawing) };
   }
   pose({});
   // A flat copy, for link previews and for phones that drop the 3D view when switching apps.

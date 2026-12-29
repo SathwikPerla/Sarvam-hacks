@@ -1,5 +1,5 @@
 // Selfie -> hand-painted ink and watercolour portrait (Google's Nano Banana image model).
-// Off unless AI_PORTRAITS=on. When it is off, or fails, the app draws the portrait itself.
+// Off unless AI_PORTRAITS=on. When it is off, or fails, the app uses the photo as it is.
 import { createHmac } from 'node:crypto';
 import { list, put } from '@vercel/blob';
 import { handle, UserError } from '../lib/sarvam.js';

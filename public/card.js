@@ -57,7 +57,7 @@ export async function loudVoice(base64) {
 }
 
 // card: { to, from, message, language, design, photo, cloned, createdAt }. audio: an Audio element, or null for a preview.
-// figure: the sender's talking drawing, if they made one.
+// figure: the sender's talking picture, if they made one.
 export function drawLetter(card, audio, figure) {
   const root = el('article', `letter d-${card.design}`);
   const top = el('div', 'lt-top');
@@ -76,7 +76,7 @@ export function drawLetter(card, audio, figure) {
     root.append(figure.el);
     figure.start();
   } else if (card.avatar) {
-    // The moving drawing is not available here, so show the still picture.
+    // The moving picture is not available here, so show the still picture.
     const still = el('img', 'lt-photo');
     still.src = card.avatar.still;
     still.alt = card.from;
@@ -108,7 +108,7 @@ export function drawLetter(card, audio, figure) {
     const fill = el('i', '');
     bar.append(fill);
     player.append(button, bar);
-    root.append(player, el('p', 'lt-voice', [card.cloned ? `AI-made from ${card.from}’s own voice` : 'AI voice', card.avatar && 'Drawing made from a selfie'].filter(Boolean).join(' · ')));
+    root.append(player, el('p', 'lt-voice', [card.cloned ? `AI-made from ${card.from}’s own voice` : 'AI voice', card.avatar && 'Picture moved by AI'].filter(Boolean).join(' · ')));
 
     const show = () => {
       button.innerHTML = audio.paused ? ICON.play : ICON.pause;

@@ -40,7 +40,7 @@ async function showEnvelope(card) {
   const audio = new Audio(URL.createObjectURL(file));
   audio.preload = 'auto';
   // Built while the envelope is on screen, so it is ready when the letter opens.
-  const figureReady = card.avatar ? createFigure(card.avatar, `Drawing of ${card.from}`).then((figure) => {
+  const figureReady = card.avatar ? createFigure(card.avatar, `Picture of ${card.from}`).then((figure) => {
     figure.attach(audio, file, card.message, card.timings).catch(console.error);
     return figure;
   }).catch((err) => { console.error(err); return null; }) : null;
