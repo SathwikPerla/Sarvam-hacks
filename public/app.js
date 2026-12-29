@@ -1,4 +1,4 @@
-import { DESIGNS, drawLetter, toAudioFile } from './card.js';
+import { DESIGNS, drawLetter, loudVoice, toAudioFile, toWav } from './card.js';
 import { createFigure } from './figure.js';
 
 const $ = (id) => document.getElementById(id);
@@ -170,16 +170,6 @@ async function toSamples(blob) {
     return (await offline.startRendering()).getChannelData(0);
   } finally { context.close(); }
 }
-function toWav(samples) {
-  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
-  const write = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-  write(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); write(8, 'WAVEfmt ');
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, 24000, true); view.setUint32(28, 48000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  write(36, 'data'); view.setUint32(40, samples.length * 2, true);
-  samples.forEach((s, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true));
-  return new Blob([view], { type: 'audio/wav' });
-}
 const toBase64 = (blob) => new Promise((done, fail) => {
   const reader = new FileReader();
   reader.onload = () => done(reader.result.split(',')[1]);
@@ -262,12 +252,13 @@ $('make').onclick = async () => {
     const spoken = await post('speak', { text: translated.text, language: target, voice, clip: voice === 'own' ? clip : undefined });
 
     made = { message: translated.text, language: target, senderLanguage: translated.source, audio: spoken.audio, cloned: spoken.cloned, timings: spoken.timings };
-    const file = toAudioFile(spoken.audio);
+    const file = await loudVoice(spoken.audio);
     if (player) URL.revokeObjectURL(player.src);
     player = new Audio(URL.createObjectURL(file));
     voiceFile = file;
     figure?.attach(player, file, made.message, made.timings).catch(console.error);
-    $('download').href = player.src;
+    if ($('download').href) URL.revokeObjectURL($('download').href);
+    $('download').href = URL.createObjectURL(toAudioFile(spoken.audio));
     $('starter').textContent = polished.callStarter;
     $('starterBox').hidden = !polished.callStarter;
     $('send').hidden = false;

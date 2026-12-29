@@ -1,4 +1,4 @@
-import { drawLetter, toAudioFile } from './card.js';
+import { drawLetter, loudVoice } from './card.js';
 import { createFigure } from './figure.js';
 
 // What the reader sees, in the reader's own language.
@@ -23,7 +23,7 @@ try {
   const res = await fetch(`/api/card?id=${encodeURIComponent(root.dataset.id)}`);
   const card = await res.json();
   if (!res.ok) throw new Error(card.error);
-  showEnvelope(card);
+  await showEnvelope(card);
 } catch (err) {
   console.error(err);
   const again = make('button', '', 'Try again');
@@ -33,10 +33,10 @@ try {
   root.replaceChildren(make('p', 'tap', 'This letter could not be opened. Check your internet and try again.'), after);
 }
 
-function showEnvelope(card) {
+async function showEnvelope(card) {
   const [arrived, tap, reply] = WORDS[card.language];
   document.documentElement.lang = card.language;
-  const file = toAudioFile(card.audio);
+  const file = await loudVoice(card.audio);
   const audio = new Audio(URL.createObjectURL(file));
   audio.preload = 'auto';
   // Built while the envelope is on screen, so it is ready when the letter opens.

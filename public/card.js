@@ -25,6 +25,37 @@ export function toAudioFile(base64) {
   return new File([bytes], 'bolchitthi.mp3', { type: 'audio/mpeg' });
 }
 
+// 24 kHz mono samples -> WAV file.
+export function toWav(samples) {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const write = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  write(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); write(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 24000, true); view.setUint32(28, 48000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  write(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  samples.forEach((s, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true));
+  return new Blob([view], { type: 'audio/wav' });
+}
+
+// The letter's voice, evened out and louder, as an uncompressed file that phones start and play without hiccups.
+export async function loudVoice(base64) {
+  const original = toAudioFile(base64);
+  const louder = (async () => {
+    const decoded = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(await original.arrayBuffer());
+    const offline = new OfflineAudioContext(1, decoded.length, 24000), source = offline.createBufferSource(), press = offline.createDynamicsCompressor();
+    source.buffer = decoded;
+    Object.entries({ threshold: -26, knee: 12, ratio: 5, attack: 0.004, release: 0.18 }).forEach(([k, v]) => { press[k].value = v; });
+    source.connect(press).connect(offline.destination);
+    source.start();
+    const samples = (await offline.startRendering()).getChannelData(0);
+    let sum = 0, n = 0;
+    for (const s of samples) if (Math.abs(s) > 0.02) { sum += s * s; n++; }
+    const gain = Math.min(8, 0.42 / (Math.sqrt(sum / (n || 1)) || 1));
+    return toWav(samples.map((s) => Math.tanh(s * gain * 1.1) * 0.98));
+  })().catch((err) => { console.error(err); return original; });
+  return Promise.race([louder, new Promise((done) => setTimeout(done, 3000, original))]);
+}
+
 // card: { to, from, message, language, design, photo, cloned, createdAt }. audio: an Audio element, or null for a preview.
 // figure: the sender's talking drawing, if they made one.
 export function drawLetter(card, audio, figure) {

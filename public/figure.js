@@ -194,15 +194,32 @@ export async function createFigure(avatar, label) {
 
   let audio = null, track = null, blinkAt = 1.5, running = false, dead = false;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Many phones update an audio element's clock only a few times a second, which makes lips jump. Fill the steps in.
+  let clockAt = 0, clockSeen = -1;
+  function clock(ms) {
+    if (!audio.currentTime) return 0; // sound has not started yet
+    if (audio.currentTime !== clockSeen) {
+      const guess = clockSeen + (ms - clockAt) / 1000, off = audio.currentTime - guess;
+      const next = clockSeen >= 0 && Math.abs(off) < 0.15 ? guess + off * 0.2 : audio.currentTime;
+      clockSeen = audio.currentTime;
+      clockAt = ms - (next - clockSeen) * 1000;
+    }
+    return clockSeen + Math.min(0.3, (ms - clockAt) / 1000);
+  }
+  let last = 0;
   function frame(ms) {
     if (dead || !canvas.isConnected) { running = false; return; }
+    if (ms - last < 30) return requestAnimationFrame(frame); // about 30 pictures a second is plenty, and leaves the phone free for sound
+    last = ms;
     const s = ms / 1000, talking = audio && track && !audio.paused;
     if (s > blinkAt + 0.2) blinkAt = s + 1.8 + Math.random() * 3;
     // The head tilts in small steps, like stop-motion paper. The lips stay smooth.
+    const now = talking ? clock(ms) : 0;
+    if (!talking) clockSeen = -1;
     const step = Math.floor(s * 8) / 8;
     pose({
-      open: talking ? at(track.open, audio.currentTime) : 0,
-      wide: talking ? at(track.wide, audio.currentTime) : 0,
+      open: talking ? at(track.open, now) : 0,
+      wide: talking ? at(track.wide, now) : 0,
       blink: calm ? 0 : Math.sin(clamp((s - blinkAt) / 0.18) * Math.PI),
       roll: calm ? 0 : (talking ? 0.022 : 0.01) * Math.sin(step * 1.7),
     });
