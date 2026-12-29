@@ -38,10 +38,14 @@
   .options input:focus-visible + span { outline:3px solid #e8930c; outline-offset:2px; }
   .options input:disabled + span { opacity:.5; }
   .primary { width:100%; min-height:56px; font-size:1.1rem; background:var(--ink); color:#fff; }
-  #status { min-height:1.6em; margin:12px 0 0; }
-  #status.error { color:#a3210f; font-weight:600; }
+  .note { margin:12px 0 0; }
+  #status { min-height:1.6em; }
+  #namesNote { margin:-8px 0 16px; }
+  .note:empty:not(#status) { margin:0; }
+  #madeNote { margin:0 0 12px; }
+  .note.error { color:#a3210f; font-weight:600; }
   #send { margin-top:18px; display:grid; gap:10px; }
-  #whatsapp { background:#0b7a3b; border-color:#0b7a3b; color:#fff; min-height:56px; font-size:1.1rem; }
+  #whatsapp, #openWhatsapp { background:#0b7a3b; border-color:#0b7a3b; color:#fff; min-height:56px; font-size:1.1rem; }
   .pair { display:flex; flex-wrap:wrap; gap:10px; }
   .pair > * { flex:1; }
   .box { margin-top:18px; padding-top:14px; border-top:1px solid #9dbdd3; }
@@ -69,6 +73,7 @@
         <div class="field"><label for="to">To</label><input id="to" type="text" maxlength="40" placeholder="Ammamma" autocomplete="off"></div>
         <div class="field"><label for="from">From</label><input id="from" type="text" maxlength="40" placeholder="Your name" autocomplete="off"></div>
       </div>
+      <p id="namesNote" class="note" role="status"></p>
       <div class="field">
         <button id="record" type="button">Record your message</button>
         <p class="hint">Up to 28 seconds. Speak for at least 5 so we can copy your voice.</p>
@@ -86,18 +91,22 @@
       <fieldset><legend>Letter design</legend><div class="options" id="designs"></div></fieldset>
       <div class="field"><input id="photo" type="file" accept="image/*" hidden><button id="pickPhoto" type="button">Add a photo</button></div>
       <button id="make" class="primary" type="button">Make my letter</button>
-      <p id="status" role="status" aria-live="polite"></p>
+      <p id="status" class="note" role="status"></p>
     </section>
 
     <section class="side" aria-label="Your letter">
+      <p id="madeNote" class="note" role="status"></p>
       <div id="preview"></div>
       <div id="send" hidden>
         <button id="whatsapp" type="button">Send on WhatsApp</button>
+        <a id="openWhatsapp" class="btn" target="_blank" rel="noopener" hidden>Open WhatsApp</a>
         <div class="pair"><button id="copy" type="button">Copy link</button><a id="download" class="btn" download="bolchitthi.mp3">Download voice</a></div>
         <p class="hint">Sending saves the letter online. Anyone with the link can open it.</p>
       </div>
+      <p id="sendNote" class="note" role="status"></p>
       <div class="box" id="starterBox" hidden><h2>Ask on your next call</h2><p id="starter"></p></div>
       <div class="box" id="sentBox" hidden><h2>Letters you sent</h2><ul id="sent"></ul></div>
+      <p id="sentNote" class="note" role="status"></p>
     </section>
   </div>
 

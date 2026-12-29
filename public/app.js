@@ -18,10 +18,15 @@ let player = null; // Audio element for the made letter
 let shared = null; // { id, key } while the saved copy matches the preview
 let version = 0;   // goes up with every change, so a slow save cannot bring back an old link
 
-function status(message, isError = false) {
-  $('status').textContent = message;
-  $('status').className = isError ? 'error' : '';
+// Messages appear next to the control they are about. On a phone the page is several screens long.
+const NOTES = ['status', 'namesNote', 'madeNote', 'sendNote', 'sentNote'];
+function status(message, isError = false, place = 'status') {
+  for (const id of NOTES) {
+    $(id).textContent = id === place ? message : '';
+    $(id).classList.toggle('error', id === place && isError);
+  }
 }
+const sendStatus = (message, isError = false) => status(message, isError, 'sendNote');
 function busy(on) { for (const id of ['make', 'record', 'whatsapp', 'copy']) $(id).disabled = on; }
 
 async function call(path, options) {
@@ -49,7 +54,7 @@ function currentCard() {
 }
 function draw() { $('preview').replaceChildren(drawLetter(currentCard(), made && player)); }
 // The saved copy no longer matches, so the next send saves a new one.
-function changed() { version++; shared = null; draw(); }
+function changed() { version++; setShared(null); $('sendNote').textContent = ''; draw(); }
 for (const id of ['to', 'from']) $(id).oninput = changed;
 $('designs').onchange = changed;
 
@@ -186,8 +191,8 @@ $('make').onclick = async () => {
     $('starterBox').hidden = !polished.callStarter;
     $('send').hidden = false;
     changed();
-    status(voice === 'own' && !spoken.cloned ? 'Your letter is ready. I could not copy your voice this time, so Priya is speaking. A longer, quieter recording helps.' : 'Your letter is ready. Press play to hear it.');
-    $('preview').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    status(voice === 'own' && !spoken.cloned ? 'Your letter is ready. I could not copy your voice this time, so Priya is speaking. A longer, quieter recording helps.' : 'Your letter is ready. Press play to hear it.', false, 'madeNote');
+    $('madeNote').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   } catch (e) { status(e.message, true); }
   busy(false);
 };
@@ -210,10 +215,10 @@ function showSent(list) {
       button.disabled = true;
       try {
         await call(`card?id=${letter.id}`, { method: 'DELETE', headers: { 'x-card-key': letter.key } });
-        if (shared?.id === letter.id) shared = null;
+        if (shared?.id === letter.id) setShared(null);
         remember(sentLetters().filter((l) => l.id !== letter.id));
-        status('Deleted. That link no longer works.');
-      } catch (e) { button.disabled = false; status(e.message, true); }
+        status('Deleted. That link no longer works.', false, 'sentNote');
+      } catch (e) { button.disabled = false; status(e.message, true, 'sentNote'); }
     };
     row.append(link, button);
     return row;
@@ -222,34 +227,48 @@ function showSent(list) {
 showSent(sentLetters());
 
 /* ---------- Sending ---------- */
+function hasNames() {
+  const missing = ['to', 'from'].find((id) => !$(id).value.trim());
+  if (!missing) return true;
+  status('Add both names, then send your letter.', true, 'namesNote');
+  $(missing).focus({ preventScroll: true });
+  $(missing).scrollIntoView({ block: 'center' });
+  return false;
+}
+const linkFor = (id) => `${location.origin}/c/${id}`;
+// Once a letter is saved, a plain link replaces the send button. Browsers never block those.
+function setShared(saved) {
+  shared = saved;
+  $('whatsapp').hidden = !!saved;
+  $('openWhatsapp').hidden = !saved;
+  if (saved) $('openWhatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(`${$('to').value.trim()}, ${$('from').value.trim()} sent you a letter you can hear.\n${linkFor(saved.id)}`);
+}
 async function getLink() {
-  if (!$('to').value.trim() || !$('from').value.trim()) {
-    (!$('to').value.trim() ? $('to') : $('from')).focus();
-    throw new Error('Add both names first, so they know who it is from.');
-  }
   let sent = shared;
   if (!sent) {
-    status('Sealing your letter…');
+    sendStatus('Sealing your letter…');
     const started = version, to = $('to').value.trim();
     sent = await post('card', { ...made, to, from: $('from').value, design: picked('design'), photo });
-    if (started === version) shared = sent;
+    if (started === version) setShared(sent);
     remember([...sentLetters(), { ...sent, to, at: Date.now() }]);
+    if (started !== version) throw new Error('You changed the letter while it was being sealed. Please try again.');
   }
-  return `${location.origin}/c/${sent.id}`;
+  return linkFor(sent.id);
 }
 $('whatsapp').onclick = async () => {
-  // Open the tab during the tap, or browsers block it.
-  const tab = $('to').value.trim() && $('from').value.trim() ? window.open('', '_blank') : null;
+  if (!hasNames()) return;
   busy(true);
   try {
-    const link = await getLink();
-    const url = 'https://wa.me/?text=' + encodeURIComponent(`${$('to').value.trim()}, ${$('from').value.trim()} sent you a letter you can hear 💌\n${link}`);
-    if (tab) tab.location = url; else location.href = url;
-    status('Your letter is sealed. Choose who to send it to in WhatsApp.');
-  } catch (e) { tab?.close(); status(e.message, true); }
+    await getLink();
+    // Safari may block this because the save came first. The Open WhatsApp link is always there as well.
+    window.open($('openWhatsapp').href, '_blank');
+    $('openWhatsapp').focus();
+    sendStatus('Your letter is sealed. If WhatsApp did not open, tap Open WhatsApp.');
+  } catch (e) { sendStatus(e.message, true); }
   busy(false);
 };
 $('copy').onclick = async () => {
+  if (!hasNames()) return;
   busy(true);
   try {
     // Safari only allows copying that starts inside the tap, so hand it the pending link.
@@ -258,8 +277,8 @@ $('copy').onclick = async () => {
     try { copied = navigator.clipboard.write([new ClipboardItem({ 'text/plain': pending.then((l) => new Blob([l], { type: 'text/plain' })) })]).then(() => true, () => false); } catch { /* older browser */ }
     const link = await pending;
     const done = (await copied) || await navigator.clipboard.writeText(link).then(() => true, () => false);
-    status(done ? 'Link copied.' : `Copy this link: ${link}`);
-  } catch (e) { status(e.message, true); }
+    sendStatus(done ? 'Link copied.' : `Copy this link: ${link}`);
+  } catch (e) { sendStatus(e.message, true); }
   busy(false);
 };
 
