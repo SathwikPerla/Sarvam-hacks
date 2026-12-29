@@ -16,7 +16,7 @@ const LIDS = [
   [466, 249, 467], [388, 390, 260], [387, 373, 259], [386, 374, 257], [385, 380, 258], [384, 381, 286], [398, 382, 414],
 ];
 const RINGS = 14;
-const DEPTH_OF_MOUTH = 0.05;
+const TUCK = 0.008; // the inside of the mouth reaches slightly behind the lips, so no gap shows
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -43,11 +43,10 @@ precision mediump float;
 uniform sampler2D tex; varying vec2 vUv; varying vec3 vM; varying float vLight;
 void main(){
   if(vM.z>.5){ // inside the mouth: vM.x across, vM.y = distance below the upper lip, in units of mouth width
+    // Soft and warm, with no drawn teeth: made-up teeth look frightening on a real face.
     float side=1.-pow(abs(vM.x*2.-1.),2.5);
-    vec3 c=mix(vec3(.10,.02,.02),vec3(.42,.13,.13),smoothstep(.16,.42,vM.y));
-    float tooth=(1.-smoothstep(.12,.15,vM.y))*smoothstep(.05,.4,side);
-    c=mix(c,vec3(.86,.82,.76)*(.62+.38*side)*smoothstep(-.03,.07,vM.y),tooth);
-    gl_FragColor=vec4(c*smoothstep(-.1,.5,side),1.); return;
+    vec3 c=mix(vec3(.25,.09,.085),vec3(.50,.23,.21),smoothstep(.04,.30,vM.y));
+    gl_FragColor=vec4(c*mix(.75,1.,smoothstep(0.,.6,side)),1.); return;
   }
   float a=smoothstep(.45,.85,texture2D(tex,vec2(vUv.x,.5+vUv.y*.5)).r);
   a*=smoothstep(1.,.86,vUv.y)*smoothstep(0.,.05,vUv.x)*smoothstep(1.,.95,vUv.x);
@@ -212,7 +211,7 @@ export async function createFigure(avatar, label) {
   // open 0..1, wide -1..1, blink 0..1, turn in radians.
   function pose({ open = 0, wide = 0, blink = 0, yaw = 0, pitch = 0, roll = 0 }) {
     const { base, jaw, lift, wide: side, skin, faceH, mouthWidth } = shape;
-    const drop = open * faceH * 0.105 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.014, spread = wide * 0.13;
+    const drop = open * faceH * 0.07 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.008, spread = wide * 0.1;
     for (let i = 0; i < skin; i++) {
       const k = i * 3;
       position[k] = base[k] + side[i] * spread;
@@ -224,7 +223,7 @@ export async function createFigure(avatar, label) {
       const a = UPPER[i] * 3, b = LOWER[i] * 3, gap = (position[a + 1] - position[b + 1]) / mouthWidth;
       [a, b].forEach((from, row) => {
         const to = (skin + row * 11 + i) * 3;
-        position[to] = position[from]; position[to + 1] = position[from + 1]; position[to + 2] = position[from + 2] - (i % 10 ? DEPTH_OF_MOUTH * 0.3 : 0);
+        position[to] = position[from]; position[to + 1] = position[from + 1] + (i % 10 ? (row ? -TUCK : TUCK) : 0); position[to + 2] = position[from + 2] - TUCK;
         inside[to] = i / 10; inside[to + 1] = row * gap; inside[to + 2] = 1;
       });
     }
