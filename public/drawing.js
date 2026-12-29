@@ -46,7 +46,8 @@ const LIPS = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 31
 const LASHES = [[33, 246, 161, 160, 159, 158, 157, 173, 133], [263, 466, 388, 387, 386, 385, 384, 398, 362]];
 
 // sheet: the selfie with its cut-out mask below it. Returns a canvas in the same layout. point(i): face point i, 0..1.
-export function drawPortrait(sheet, point) {
+// painted: the picture is already a drawing, so only cut it out.
+export function drawPortrait(sheet, point, painted) {
   const face = { left: point(234)[0], right: point(454)[0], top: point(10)[1], bottom: point(152)[1] };
   const w = 720, h = 900, source = Object.assign(document.createElement('canvas'), { width: w, height: h * 2 });
   const ctx = source.getContext('2d', { willReadFrequently: true });
@@ -55,6 +56,19 @@ export function drawPortrait(sheet, point) {
   const pixels = ctx.getImageData(0, 0, w, h * 2), data = pixels.data, size = w * h;
   let rgb = [0, 1, 2].map((c) => Float32Array.from({ length: size }, (_, i) => data[i * 4 + c] / 255));
   const mask = blur(Float32Array.from({ length: size }, (_, i) => data[(size + i) * 4] / 255), w, h, 2);
+
+  if (painted) {
+    const edge = blur(mask.map((v) => (v > 0.5 ? 1 : 0)), w, h, 7);
+    for (let i = 0; i < size; i++) {
+      const inside = smooth(0.3, 0.6, mask[i]), cut = smooth(0.02, 0.06, edge[i]) * 255;
+      for (let k = 0; k < 3; k++) {
+        data[i * 4 + k] = data[i * 4 + k] * inside + [254, 251, 244][k] * (1 - inside);
+        data[(size + i) * 4 + k] = cut;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return source;
+  }
 
   // Even out the light, measured on the face.
   const light = [];

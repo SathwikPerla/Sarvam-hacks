@@ -12,7 +12,7 @@ Many of us talk to grandparents, or to friends from other states, in a language 
 
 1. **Record** up to 28 seconds, in any language Sarvam understands. Typing works too.
 2. **Choose** their language, one of four letter designs, and a photo if you like.
-3. **Take a selfie** (optional) to add a hand-drawn you that speaks the letter, with lips that follow the words.
+3. **Take a selfie or upload a picture** (optional) to add a hand-drawn you that speaks the letter, with lips that follow the words.
 4. **Send** a private link on WhatsApp.
 5. **They open** an envelope that greets them in their language. The words light up as your voice speaks.
 6. **They reply** in their voice, and you hear it in your language.
@@ -37,6 +37,7 @@ Letters can be sent in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Od
 
 - `public/selfie.js` finds 468 face points in the selfie and cuts out the person, using MediaPipe in the sender's browser.
 - `public/drawing.js` redraws the photo as a paper cut-out: washes of colour, ink lines, pencil shading and a white paper edge.
+- `api/portrait.js` (optional, off by default) has Google's image model paint the selfie instead. Set `GEMINI_API_KEY` and `AI_PORTRAITS=on` to use it; Google charges for each picture. If it fails, the app uses its own drawing. You can also upload a drawing you already have.
 - `public/cutting.js` plays the paper cutting scene: scissors go round the photo, the spare paper falls away, and paint turns the cut-out into the drawing.
 - `public/lips.js` moves the lips. Saaras gives the time of every word (`timestamp_granularity: word`), and the letters inside each word choose the mouth shapes. Indian scripts share one layout in Unicode, so one table covers them all: "Amma" closes the lips on the "m" in every script. Each sound is then lined up with the loudness and tone of the real audio.
 - `public/figure.js` moves the lips, jaw and eyelids of the drawing with WebGL.
@@ -65,5 +66,5 @@ Import the repo in Vercel, add `SARVAM_API_KEY`, connect a private Blob store, a
 - Your voice clip is sent only with the request that makes your letter. The app does not save a voice profile.
 - A letter is stored only when you send it or copy its link. Anyone with the link can open it.
 - You can delete a letter from the browser that sent it.
-- The selfie is processed in your browser. If you send the letter, the selfie and face points are stored with it, and the drawing shows in the link preview. MediaPipe sends usage statistics to Google, not your photo.
+- The selfie is processed in your browser. If painted portraits are switched on, it is also sent to Google to be painted. If you send the letter, the selfie and face points are stored with it, and the drawing shows in the link preview. MediaPipe sends usage statistics to Google, not your photo.
 - Letters are labelled as AI-made. Use only your own voice and face.

@@ -126,7 +126,7 @@ const loadImage = (src) => new Promise((done, fail) => { const i = new Image(); 
 export async function createFigure(avatar, label, withLayers) {
   const image = await loadImage(avatar.image);
   const shape = buildShape(avatar.points);
-  const drawing = drawPortrait(image, (i) => [avatar.points[i * 3] / SIZE.w, avatar.points[i * 3 + 1] / SIZE.h]);
+  const drawing = drawPortrait(image, (i) => [avatar.points[i * 3] / SIZE.w, avatar.points[i * 3 + 1] / SIZE.h], avatar.painted);
   const canvas = document.createElement('canvas');
   canvas.width = SIZE.w * 1.5; canvas.height = SIZE.h * 1.5;
   canvas.className = 'lt-figure';
@@ -172,7 +172,8 @@ export async function createFigure(avatar, label, withLayers) {
   // open 0..1, wide -1..1, blink 0..1, turn in radians.
   function pose({ open = 0, wide = 0, blink = 0, brows = 0, yaw = 0, pitch = 0, roll = 0 }) {
     const { base, jaw, lift, wide: side, skin, faceH, mouthWidth } = shape;
-    const drop = open * faceH * 0.062 * (1 - Math.max(0, wide) * 0.35), raise = open * faceH * 0.016, spread = wide * (wide < 0 ? 0.24 : 0.15);
+    // Small sounds get a bigger share, or they would be only a pixel or two on a phone.
+    const drop = open ** 0.7 * faceH * 0.088 * (1 - Math.max(0, wide) * 0.35), raise = open ** 0.7 * faceH * 0.018, spread = wide * (wide < 0 ? 0.34 : 0.2);
     for (let i = 0; i < skin; i++) {
       const k = i * 3;
       position[k] = base[k] + side[i] * spread;
@@ -248,7 +249,7 @@ export async function createFigure(avatar, label, withLayers) {
     const cutout = show(sheet);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, half, sheet.width, half);
-    layers = { cutout, photo: show(sheet), drawing: show(drawing) };
+    layers = { cutout, photo: show(sheet), drawingNow: show(drawing) };
   }
   pose({});
   // A flat copy, for link previews and for phones that drop the 3D view when switching apps.
